@@ -163,6 +163,7 @@ CLASS zcl_sqlite_database DEFINITION
              create_table   TYPE REF TO zcl_sqlite_ast_create_table,
              create_index   TYPE REF TO zcl_sqlite_ast_create_index,
              create_view    TYPE REF TO zcl_sqlite_ast_create_view,
+             alter_table    TYPE REF TO zcl_sqlite_ast_alter_table,
              insert         TYPE REF TO zcl_sqlite_ast_insert,
              update         TYPE REF TO zcl_sqlite_ast_update,
              delete         TYPE REF TO zcl_sqlite_ast_delete,
@@ -354,6 +355,138 @@ CLASS zcl_sqlite_database DEFINITION
     METHODS execute_create_view
       IMPORTING io_statement TYPE REF TO zcl_sqlite_ast_create_view
                 iv_sql       TYPE string
+      RAISING   zcx_sqlite_error.
+
+    METHODS execute_alter_table
+      IMPORTING io_statement TYPE REF TO zcl_sqlite_ast_alter_table
+                iv_sql       TYPE string
+      RAISING   zcx_sqlite_error.
+
+    METHODS alter_rename_table
+      IMPORTING io_statement TYPE REF TO zcl_sqlite_ast_alter_table
+      RAISING   zcx_sqlite_error.
+
+    METHODS alter_rename_column
+      IMPORTING io_statement TYPE REF TO zcl_sqlite_ast_alter_table
+      RAISING   zcx_sqlite_error.
+
+    METHODS alter_add_column
+      IMPORTING io_statement TYPE REF TO zcl_sqlite_ast_alter_table
+                iv_sql       TYPE string
+      RAISING   zcx_sqlite_error.
+
+    METHODS alter_drop_column
+      IMPORTING io_statement TYPE REF TO zcl_sqlite_ast_alter_table
+      RAISING   zcx_sqlite_error.
+
+    METHODS alter_rewrite_rows
+      IMPORTING is_old_table TYPE zcl_sqlite_schema=>ty_table
+                is_new_table TYPE zcl_sqlite_schema=>ty_table
+                iv_add_value TYPE REF TO zcl_sqlite_value
+                iv_add       TYPE abap_bool DEFAULT abap_false
+                iv_drop_cid  TYPE i DEFAULT -1
+      RAISING   zcx_sqlite_error.
+
+    METHODS validate_drop_column
+      IMPORTING io_ast         TYPE REF TO zcl_sqlite_ast_create_table
+                is_table       TYPE zcl_sqlite_schema=>ty_table
+                iv_column_name TYPE string
+      RETURNING VALUE(rv_cid)  TYPE i
+      RAISING   zcx_sqlite_error.
+
+    METHODS validate_drop_constraint
+      IMPORTING io_constraint  TYPE REF TO zcl_sqlite_ast_constraint
+                iv_table_name  TYPE string
+                iv_column_name TYPE string
+      RAISING   zcx_sqlite_error.
+
+    METHODS validate_drop_index
+      IMPORTING is_index       TYPE zcl_sqlite_schema=>ty_index
+                it_entries     TYPE zcl_sqlite_catalog=>ty_entries
+                iv_column_name TYPE string
+      RAISING   zcx_sqlite_error.
+
+    METHODS validate_drop_views
+      IMPORTING iv_column_name TYPE string
+      RAISING   zcx_sqlite_error.
+
+    METHODS validate_view_query
+      IMPORTING io_statement TYPE REF TO zcl_sqlite_ast_node
+      RAISING   zcx_sqlite_error.
+
+    METHODS validate_select_references
+      IMPORTING io_select TYPE REF TO zcl_sqlite_ast_select
+      RAISING   zcx_sqlite_error.
+
+    CLASS-METHODS is_result_alias
+      IMPORTING io_expression      TYPE REF TO zcl_sqlite_ast_node
+                it_project_columns TYPE zcl_sqlite_project=>ty_columns
+      RETURNING VALUE(rv_alias)    TYPE abap_bool.
+
+    CLASS-METHODS add_column_sql
+      IMPORTING iv_table_sql  TYPE string
+                iv_alter_sql  TYPE string
+      RETURNING VALUE(rv_sql) TYPE string.
+
+    CLASS-METHODS drop_column_sql
+      IMPORTING iv_table_sql   TYPE string
+                iv_column_name TYPE string
+      RETURNING VALUE(rv_sql)  TYPE string.
+
+    CLASS-METHODS replace_table_declaration
+      IMPORTING iv_sql        TYPE string
+                iv_new_name   TYPE string
+      RETURNING VALUE(rv_sql) TYPE string.
+
+    CLASS-METHODS replace_index_table
+      IMPORTING iv_sql        TYPE string
+                iv_new_name   TYPE string
+      RETURNING VALUE(rv_sql) TYPE string.
+
+    CLASS-METHODS extract_add_column
+      IMPORTING iv_sql        TYPE string
+      RETURNING VALUE(rv_sql) TYPE string.
+
+    CLASS-METHODS find_column_list_close
+      IMPORTING iv_sql           TYPE string
+      RETURNING VALUE(rv_offset) TYPE i.
+
+    CLASS-METHODS keep_column_segment
+      IMPORTING iv_sql         TYPE string
+                iv_start       TYPE i
+                iv_end         TYPE i
+                iv_column_name TYPE string
+      CHANGING  ct_kept        TYPE string_table.
+
+    CLASS-METHODS replace_identifiers
+      IMPORTING iv_sql        TYPE string
+                iv_old        TYPE string
+                iv_new        TYPE string
+      RETURNING VALUE(rv_sql) TYPE string.
+
+    CLASS-METHODS sql_references_table
+      IMPORTING iv_sql          TYPE string
+                iv_type         TYPE string
+                iv_table_name   TYPE string
+      RETURNING VALUE(rv_found) TYPE abap_bool.
+
+    CLASS-METHODS quote_identifier
+      IMPORTING iv_name        TYPE string
+      RETURNING VALUE(rv_name) TYPE string.
+
+    CLASS-METHODS has_identifier
+      IMPORTING iv_sql          TYPE string
+                iv_name         TYPE string
+      RETURNING VALUE(rv_found) TYPE abap_bool.
+
+    CLASS-METHODS catalog_entry
+      IMPORTING it_entries      TYPE zcl_sqlite_catalog=>ty_entries
+                iv_name         TYPE string
+      RETURNING VALUE(rs_entry) TYPE zcl_sqlite_catalog=>ty_entry.
+
+    METHODS rename_sequence
+      IMPORTING iv_old_name TYPE string
+                iv_new_name TYPE string
       RAISING   zcx_sqlite_error.
 
     METHODS execute_transaction
@@ -2447,6 +2580,9 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
       rs_statement-create_view ?= io_statement.
       rs_statement-view_created = abap_true.
       rs_statement-schema_changed = abap_true.
+    ELSEIF io_statement IS INSTANCE OF zcl_sqlite_ast_alter_table.
+      rs_statement-alter_table ?= io_statement.
+      rs_statement-schema_changed = abap_true.
     ELSEIF io_statement IS INSTANCE OF zcl_sqlite_ast_insert.
       rs_statement-insert ?= io_statement.
       rs_statement-inserted = abap_true.
@@ -2463,8 +2599,8 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     ELSE.
       RAISE EXCEPTION TYPE zcx_sqlite_error
         EXPORTING
-          iv_message = 'only CREATE TABLE/INDEX/VIEW, DROP TABLE/INDEX/VIEW, INSERT, UPDATE, DELETE'
-                    && ' and transaction control are supported'.
+          iv_message = 'only CREATE TABLE/INDEX/VIEW, ALTER TABLE, DROP TABLE/INDEX/VIEW,'
+                    && ' INSERT, UPDATE, DELETE and transaction control are supported'.
     ENDIF.
   ENDMETHOD.
 
@@ -2495,6 +2631,10 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
 
         IF is_statement-drop IS BOUND.
           execute_drop( is_statement-drop ).
+        ELSEIF is_statement-alter_table IS BOUND.
+          execute_alter_table(
+            io_statement = is_statement-alter_table
+            iv_sql       = iv_sql ).
         ELSEIF is_statement-view_created = abap_true.
           execute_create_view(
             io_statement = is_statement-create_view
@@ -2570,6 +2710,9 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
           ELSE.
             mo_pager->rollback( ).
           ENDIF.
+        ENDIF.
+        IF is_statement-schema_changed = abap_true.
+          mo_schema = zcl_sqlite_schema=>read( mo_pager ).
         ENDIF.
         RAISE EXCEPTION lo_error.
     ENDTRY.
@@ -2788,6 +2931,1063 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
       is_entry = ls_entry ).
 
     mo_pager->bump_schema_cookie( ).
+  ENDMETHOD.
+
+  METHOD execute_alter_table.
+    CASE io_statement->get_action( ).
+      WHEN zcl_sqlite_ast_alter_table=>c_rename_to.
+        alter_rename_table( io_statement ).
+      WHEN zcl_sqlite_ast_alter_table=>c_rename_column.
+        alter_rename_column( io_statement ).
+      WHEN zcl_sqlite_ast_alter_table=>c_add_column.
+        alter_add_column(
+          io_statement = io_statement
+          iv_sql       = iv_sql ).
+      WHEN zcl_sqlite_ast_alter_table=>c_drop_column.
+        alter_drop_column( io_statement ).
+      WHEN OTHERS.
+        RAISE EXCEPTION TYPE zcx_sqlite_error
+          EXPORTING
+            iv_code    = zcx_sqlite_error=>sqlite_error
+            iv_message = |unsupported ALTER TABLE action: { io_statement->get_action( ) }|.
+    ENDCASE.
+
+    mo_pager->bump_schema_cookie( ).
+  ENDMETHOD.
+
+  METHOD alter_rename_table.
+    DATA lt_entries TYPE zcl_sqlite_catalog=>ty_entries.
+    DATA ls_entry TYPE zcl_sqlite_catalog=>ty_entry.
+    DATA ls_index_entry TYPE zcl_sqlite_catalog=>ty_entry.
+    DATA ls_table TYPE zcl_sqlite_schema=>ty_table.
+    DATA lv_old_name TYPE string.
+    DATA lv_new_name TYPE string.
+    DATA lv_sql TYPE string.
+    DATA lv_prefix TYPE string.
+    DATA lv_suffix TYPE string.
+    DATA lv_quoted_name TYPE string.
+
+    lv_old_name = strip_schema_name( io_statement->get_table_name( ) ).
+    ls_table = mo_schema->table( lv_old_name ).
+    IF ls_table-name IS INITIAL.
+      RAISE EXCEPTION TYPE zcx_sqlite_error
+        EXPORTING
+          iv_code    = zcx_sqlite_error=>sqlite_error
+          iv_message = |no such table: { lv_old_name }|.
+    ENDIF.
+    lv_new_name = strip_schema_name( io_statement->get_new_name( ) ).
+    lv_quoted_name = quote_identifier( lv_new_name ).
+    lt_entries = zcl_sqlite_catalog=>read( mo_pager ).
+
+    LOOP AT lt_entries INTO ls_entry.
+      IF to_upper( ls_entry-name ) = to_upper( lv_new_name ).
+        RAISE EXCEPTION TYPE zcx_sqlite_error
+          EXPORTING
+            iv_code    = zcx_sqlite_error=>sqlite_error
+            iv_message = |there is already another table or index with this name: { lv_new_name }|.
+      ENDIF.
+    ENDLOOP.
+
+    ls_entry = catalog_entry(
+      it_entries = lt_entries
+      iv_name    = lv_old_name ).
+    ls_entry-name = lv_new_name.
+    ls_entry-tbl_name = lv_new_name.
+    ls_entry-sql = replace_table_declaration(
+      iv_sql      = ls_entry-sql
+      iv_new_name = lv_quoted_name ).
+    zcl_sqlite_catalog=>update(
+      io_pager = mo_pager
+      iv_name  = lv_old_name
+      is_entry = ls_entry ).
+
+    LOOP AT lt_entries INTO ls_index_entry.
+      IF to_upper( ls_index_entry-type ) <> 'INDEX'
+          OR to_upper( ls_index_entry-tbl_name ) <> to_upper( lv_old_name ).
+        CONTINUE.
+      ENDIF.
+      IF ls_index_entry-sql_is_null = abap_true.
+        lv_prefix = |sqlite_autoindex_{ lv_old_name }_|.
+        IF strlen( ls_index_entry-name ) > strlen( lv_prefix )
+            AND to_upper( substring(
+              val = ls_index_entry-name
+              off = 0
+              len = strlen( lv_prefix ) ) ) = to_upper( lv_prefix ).
+          lv_suffix = substring(
+            val = ls_index_entry-name
+            off = strlen( lv_prefix )
+            len = strlen( ls_index_entry-name ) - strlen( lv_prefix ) ).
+          ls_index_entry-name = |sqlite_autoindex_{ lv_new_name }_{ lv_suffix }|.
+        ENDIF.
+      ELSE.
+        ls_index_entry-sql = replace_index_table(
+          iv_sql      = ls_index_entry-sql
+          iv_new_name = lv_quoted_name ).
+      ENDIF.
+      ls_index_entry-tbl_name = lv_new_name.
+      zcl_sqlite_catalog=>update(
+        io_pager = mo_pager
+        iv_name  = ls_index_entry-name
+        is_entry = ls_index_entry ).
+    ENDLOOP.
+
+    LOOP AT lt_entries INTO ls_entry.
+      IF ls_entry-sql_is_null = abap_true
+          OR ( to_upper( ls_entry-type ) <> 'VIEW'
+            AND to_upper( ls_entry-type ) <> 'TRIGGER' ).
+        CONTINUE.
+      ENDIF.
+      lv_sql = replace_identifiers(
+        iv_sql = ls_entry-sql
+        iv_old = lv_old_name
+        iv_new = lv_quoted_name ).
+      IF lv_sql <> ls_entry-sql.
+        ls_entry-sql = lv_sql.
+        IF to_upper( ls_entry-tbl_name ) = to_upper( lv_old_name ).
+          ls_entry-tbl_name = lv_new_name.
+        ENDIF.
+        zcl_sqlite_catalog=>update(
+          io_pager = mo_pager
+          iv_name  = ls_entry-name
+          is_entry = ls_entry ).
+      ENDIF.
+    ENDLOOP.
+
+    IF ls_table-autoincrement = abap_true.
+      rename_sequence(
+        iv_old_name = lv_old_name
+        iv_new_name = lv_new_name ).
+    ENDIF.
+    mo_schema = zcl_sqlite_schema=>read( mo_pager ).
+  ENDMETHOD.
+
+  METHOD alter_rename_column.
+    DATA lt_entries TYPE zcl_sqlite_catalog=>ty_entries.
+    DATA ls_entry TYPE zcl_sqlite_catalog=>ty_entry.
+    DATA ls_table TYPE zcl_sqlite_schema=>ty_table.
+    DATA ls_column TYPE zcl_sqlite_schema=>ty_column.
+    DATA lv_table_name TYPE string.
+    DATA lv_old_column TYPE string.
+    DATA lv_new_column TYPE string.
+    DATA lv_found TYPE abap_bool.
+    DATA lv_sql TYPE string.
+
+    lv_table_name = strip_schema_name( io_statement->get_table_name( ) ).
+    ls_table = mo_schema->table( lv_table_name ).
+    IF ls_table-name IS INITIAL.
+      RAISE EXCEPTION TYPE zcx_sqlite_error
+        EXPORTING
+          iv_code    = zcx_sqlite_error=>sqlite_error
+          iv_message = |no such table: { lv_table_name }|.
+    ENDIF.
+    lv_old_column = io_statement->get_old_column( ).
+    lv_new_column = io_statement->get_new_column( ).
+    LOOP AT ls_table-columns INTO ls_column.
+      CASE to_upper( ls_column-name ).
+        WHEN to_upper( lv_old_column ).
+          lv_found = abap_true.
+        WHEN to_upper( lv_new_column ).
+          RAISE EXCEPTION TYPE zcx_sqlite_error
+            EXPORTING
+              iv_code    = zcx_sqlite_error=>sqlite_error
+              iv_message = |duplicate column name: { lv_new_column }|.
+      ENDCASE.
+    ENDLOOP.
+    IF lv_found = abap_false.
+      RAISE EXCEPTION TYPE zcx_sqlite_error
+        EXPORTING
+          iv_code    = zcx_sqlite_error=>sqlite_error
+          iv_message = |no such column: "{ lv_old_column }"|.
+    ENDIF.
+
+    lt_entries = zcl_sqlite_catalog=>read( mo_pager ).
+    ls_entry = catalog_entry(
+      it_entries = lt_entries
+      iv_name    = lv_table_name ).
+    ls_entry-sql = replace_identifiers(
+      iv_sql = ls_entry-sql
+      iv_old = lv_old_column
+      iv_new = lv_new_column ).
+    zcl_sqlite_catalog=>update(
+      io_pager = mo_pager
+      iv_name  = lv_table_name
+      is_entry = ls_entry ).
+
+    LOOP AT lt_entries INTO ls_entry.
+      IF to_upper( ls_entry-type ) = 'INDEX'
+          AND to_upper( ls_entry-tbl_name ) = to_upper( lv_table_name )
+          AND ls_entry-sql_is_null = abap_false.
+        ls_entry-sql = replace_identifiers(
+          iv_sql = ls_entry-sql
+          iv_old = lv_old_column
+          iv_new = lv_new_column ).
+        zcl_sqlite_catalog=>update(
+          io_pager = mo_pager
+          iv_name  = ls_entry-name
+          is_entry = ls_entry ).
+      ELSEIF ls_entry-sql_is_null = abap_false
+          AND ( to_upper( ls_entry-type ) = 'VIEW'
+             OR to_upper( ls_entry-type ) = 'TRIGGER' ).
+        IF sql_references_table(
+            iv_sql        = ls_entry-sql
+            iv_type       = ls_entry-type
+            iv_table_name = lv_table_name ) = abap_false.
+          CONTINUE.
+        ENDIF.
+        lv_sql = replace_identifiers(
+          iv_sql = ls_entry-sql
+          iv_old = lv_old_column
+          iv_new = lv_new_column ).
+        IF lv_sql <> ls_entry-sql.
+          ls_entry-sql = lv_sql.
+          zcl_sqlite_catalog=>update(
+            io_pager = mo_pager
+            iv_name  = ls_entry-name
+            is_entry = ls_entry ).
+        ENDIF.
+      ENDIF.
+    ENDLOOP.
+
+    mo_schema = zcl_sqlite_schema=>read( mo_pager ).
+  ENDMETHOD.
+
+  METHOD alter_add_column.
+    DATA lt_entries TYPE zcl_sqlite_catalog=>ty_entries.
+    DATA ls_entry TYPE zcl_sqlite_catalog=>ty_entry.
+    DATA ls_table TYPE zcl_sqlite_schema=>ty_table.
+    DATA ls_new_table TYPE zcl_sqlite_schema=>ty_table.
+    DATA ls_column TYPE zcl_sqlite_schema=>ty_column.
+    DATA ls_new_column TYPE zcl_sqlite_schema=>ty_column.
+    DATA lo_column TYPE REF TO zcl_sqlite_ast_column_def.
+    DATA lo_constraint TYPE REF TO zcl_sqlite_ast_constraint.
+    DATA lt_constraints TYPE zcl_sqlite_ast_column_def=>ty_constraints.
+    DATA lo_value TYPE REF TO zcl_sqlite_value.
+    DATA lo_default TYPE REF TO zcl_sqlite_ast_node.
+    DATA lt_rows TYPE ty_memory_rows.
+    DATA lv_table_name TYPE string.
+    DATA lv_column_name TYPE string.
+    DATA lv_has_not_null TYPE abap_bool.
+    DATA lv_has_default TYPE abap_bool.
+
+    lv_table_name = strip_schema_name( io_statement->get_table_name( ) ).
+    ls_table = mo_schema->table( lv_table_name ).
+    IF ls_table-name IS INITIAL.
+      RAISE EXCEPTION TYPE zcx_sqlite_error
+        EXPORTING
+          iv_code    = zcx_sqlite_error=>sqlite_error
+          iv_message = |no such table: { lv_table_name }|.
+    ENDIF.
+    lo_column = io_statement->get_column( ).
+    lv_column_name = lo_column->get_name( ).
+    LOOP AT ls_table-columns INTO ls_column.
+      IF to_upper( ls_column-name ) = to_upper( lv_column_name ).
+        RAISE EXCEPTION TYPE zcx_sqlite_error
+          EXPORTING
+            iv_code    = zcx_sqlite_error=>sqlite_error
+            iv_message = |duplicate column name: { lv_column_name }|.
+      ENDIF.
+    ENDLOOP.
+
+    lt_constraints = lo_column->get_constraints( ).
+    LOOP AT lt_constraints INTO lo_constraint.
+      CASE lo_constraint->get_kind( ).
+        WHEN 'PRIMARY KEY'.
+          RAISE EXCEPTION TYPE zcx_sqlite_error
+            EXPORTING
+              iv_code    = zcx_sqlite_error=>sqlite_error
+              iv_message = 'Cannot add a PRIMARY KEY column'.
+        WHEN 'UNIQUE'.
+          RAISE EXCEPTION TYPE zcx_sqlite_error
+            EXPORTING
+              iv_code    = zcx_sqlite_error=>sqlite_error
+              iv_message = 'Cannot add a UNIQUE column'.
+        WHEN 'NOT NULL'.
+          lv_has_not_null = abap_true.
+        WHEN 'DEFAULT'.
+          lv_has_default = abap_true.
+          lo_default = lo_constraint->get_expression( ).
+      ENDCASE.
+    ENDLOOP.
+
+    lt_rows = read_table_rows( ls_table ).
+    IF lv_has_not_null = abap_true AND lines( lt_rows ) > 0.
+      IF lv_has_default = abap_false.
+        RAISE EXCEPTION TYPE zcx_sqlite_error
+          EXPORTING
+            iv_code    = zcx_sqlite_error=>sqlite_error
+            iv_message = 'Cannot add a NOT NULL column with default value NULL'.
+      ENDIF.
+      lo_value = zcl_sqlite_expr_eval=>evaluate( lo_default ).
+      IF lo_value->is_null( ) = abap_true.
+        RAISE EXCEPTION TYPE zcx_sqlite_error
+          EXPORTING
+            iv_code    = zcx_sqlite_error=>sqlite_error
+            iv_message = 'Cannot add a NOT NULL column with default value NULL'.
+      ENDIF.
+    ENDIF.
+
+    lt_entries = zcl_sqlite_catalog=>read( mo_pager ).
+    ls_entry = catalog_entry(
+      it_entries = lt_entries
+      iv_name    = lv_table_name ).
+    ls_entry-sql = add_column_sql(
+      iv_table_sql = ls_entry-sql
+      iv_alter_sql = iv_sql ).
+    zcl_sqlite_catalog=>update(
+      io_pager = mo_pager
+      iv_name  = lv_table_name
+      is_entry = ls_entry ).
+
+    mo_schema = zcl_sqlite_schema=>read( mo_pager ).
+    ls_new_table = mo_schema->table( lv_table_name ).
+    READ TABLE ls_new_table-columns INTO ls_new_column INDEX lines( ls_new_table-columns ).
+    lo_value = zcl_sqlite_value=>null( ).
+    IF ls_new_column-default_expression IS BOUND.
+      lo_value = zcl_sqlite_expr_eval=>evaluate( ls_new_column-default_expression ).
+    ENDIF.
+    lo_value = zcl_sqlite_expr_eval=>apply_affinity(
+      io_value = lo_value
+      iv_type  = ls_new_column-type ).
+    alter_rewrite_rows(
+      is_old_table = ls_table
+      is_new_table = ls_new_table
+      iv_add_value = lo_value
+      iv_add       = abap_true ).
+  ENDMETHOD.
+
+  METHOD alter_drop_column.
+    DATA lt_entries TYPE zcl_sqlite_catalog=>ty_entries.
+    DATA ls_entry TYPE zcl_sqlite_catalog=>ty_entry.
+    DATA ls_table TYPE zcl_sqlite_schema=>ty_table.
+    DATA ls_new_table TYPE zcl_sqlite_schema=>ty_table.
+    DATA ls_index TYPE zcl_sqlite_schema=>ty_index.
+    DATA lo_ast TYPE REF TO zcl_sqlite_ast_create_table.
+    DATA lo_constraint TYPE REF TO zcl_sqlite_ast_constraint.
+    DATA lv_table_name TYPE string.
+    DATA lv_column_name TYPE string.
+    DATA lv_cid TYPE i.
+
+    lv_table_name = strip_schema_name( io_statement->get_table_name( ) ).
+    ls_table = mo_schema->table( lv_table_name ).
+    IF ls_table-name IS INITIAL.
+      RAISE EXCEPTION TYPE zcx_sqlite_error
+        EXPORTING
+          iv_code    = zcx_sqlite_error=>sqlite_error
+          iv_message = |no such table: { lv_table_name }|.
+    ENDIF.
+    lv_column_name = io_statement->get_old_column( ).
+
+    lt_entries = zcl_sqlite_catalog=>read( mo_pager ).
+    ls_entry = catalog_entry(
+      it_entries = lt_entries
+      iv_name    = lv_table_name ).
+    lo_ast ?= zcl_sqlite_parser=>parse_statement( ls_entry-sql ).
+
+    lv_cid = validate_drop_column(
+      io_ast         = lo_ast
+      is_table       = ls_table
+      iv_column_name = lv_column_name ).
+
+    LOOP AT lo_ast->get_constraints( ) INTO lo_constraint.
+      validate_drop_constraint(
+        io_constraint  = lo_constraint
+        iv_table_name  = lv_table_name
+        iv_column_name = lv_column_name ).
+    ENDLOOP.
+
+    LOOP AT ls_table-indexes INTO ls_index.
+      validate_drop_index(
+        is_index       = ls_index
+        it_entries     = lt_entries
+        iv_column_name = lv_column_name ).
+    ENDLOOP.
+
+    ls_entry = catalog_entry(
+      it_entries = lt_entries
+      iv_name    = lv_table_name ).
+    ls_entry-sql = drop_column_sql(
+      iv_table_sql   = ls_entry-sql
+      iv_column_name = lv_column_name ).
+    zcl_sqlite_catalog=>update(
+      io_pager = mo_pager
+      iv_name  = lv_table_name
+      is_entry = ls_entry ).
+
+    mo_schema = zcl_sqlite_schema=>read( mo_pager ).
+    ls_new_table = mo_schema->table( lv_table_name ).
+    alter_rewrite_rows(
+      is_old_table = ls_table
+      is_new_table = ls_new_table
+      iv_add_value = zcl_sqlite_value=>null( )
+      iv_drop_cid  = lv_cid ).
+
+    validate_drop_views( lv_column_name ).
+  ENDMETHOD.
+
+  METHOD validate_drop_column.
+    DATA ls_column TYPE zcl_sqlite_schema=>ty_column.
+    DATA lo_column TYPE REF TO zcl_sqlite_ast_column_def.
+    DATA lo_constraint TYPE REF TO zcl_sqlite_ast_constraint.
+    DATA lv_name TYPE string.
+    DATA lv_found TYPE abap_bool.
+
+    LOOP AT is_table-columns INTO ls_column.
+      IF to_upper( ls_column-name ) = to_upper( iv_column_name ).
+        lv_found = abap_true.
+        rv_cid = ls_column-cid.
+        EXIT.
+      ENDIF.
+    ENDLOOP.
+    IF lv_found = abap_false.
+      RAISE EXCEPTION TYPE zcx_sqlite_error
+        EXPORTING
+          iv_code    = zcx_sqlite_error=>sqlite_error
+          iv_message = |no such column: "{ iv_column_name }"|.
+    ENDIF.
+
+    LOOP AT is_table-pk_columns INTO lv_name.
+      IF to_upper( lv_name ) = to_upper( iv_column_name ).
+        RAISE EXCEPTION TYPE zcx_sqlite_error
+          EXPORTING
+            iv_code    = zcx_sqlite_error=>sqlite_error
+            iv_message = |cannot drop PRIMARY KEY column: "{ iv_column_name }"|.
+      ENDIF.
+    ENDLOOP.
+
+    LOOP AT io_ast->get_columns( ) INTO lo_column.
+      IF to_upper( lo_column->get_name( ) ) <> to_upper( iv_column_name ).
+        CONTINUE.
+      ENDIF.
+      LOOP AT lo_column->get_constraints( ) INTO lo_constraint.
+        IF lo_constraint->get_kind( ) = 'UNIQUE'.
+          RAISE EXCEPTION TYPE zcx_sqlite_error
+            EXPORTING
+              iv_code    = zcx_sqlite_error=>sqlite_error
+              iv_message = |cannot drop UNIQUE column: "{ iv_column_name }"|.
+        ENDIF.
+      ENDLOOP.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD validate_drop_constraint.
+    DATA lt_columns TYPE zcl_sqlite_ast_node=>ty_names.
+    DATA lt_indexed TYPE zcl_sqlite_ast_constraint=>ty_indexed_columns.
+    DATA lo_indexed TYPE REF TO zcl_sqlite_ast_indexed_column.
+    DATA lv_name TYPE string.
+
+    CASE io_constraint->get_kind( ).
+      WHEN 'FOREIGN KEY'.
+        lt_columns = io_constraint->get_columns( ).
+        LOOP AT lt_columns INTO lv_name.
+          IF to_upper( lv_name ) = to_upper( iv_column_name ).
+            RAISE EXCEPTION TYPE zcx_sqlite_error
+              EXPORTING
+                iv_code    = zcx_sqlite_error=>sqlite_error
+                iv_message = |error in table { iv_table_name } after drop column: | &&
+                             |unknown column "{ iv_column_name }" in foreign key definition|.
+          ENDIF.
+        ENDLOOP.
+      WHEN OTHERS.
+        lt_indexed = io_constraint->get_indexed_columns( ).
+        LOOP AT lt_indexed INTO lo_indexed.
+          IF to_upper( lo_indexed->get_name( ) ) = to_upper( iv_column_name ).
+            RAISE EXCEPTION TYPE zcx_sqlite_error
+              EXPORTING
+                iv_code    = zcx_sqlite_error=>sqlite_error
+                iv_message = |error in table { iv_table_name } after drop column: | &&
+                             |no such column: { iv_column_name }|.
+          ENDIF.
+        ENDLOOP.
+        IF io_constraint->get_expression( ) IS BOUND
+            AND has_identifier(
+              iv_sql  = io_constraint->get_expression( )->dump( )
+              iv_name = iv_column_name ) = abap_true.
+          RAISE EXCEPTION TYPE zcx_sqlite_error
+            EXPORTING
+              iv_code    = zcx_sqlite_error=>sqlite_error
+              iv_message = |error in table { iv_table_name } after drop column: | &&
+                           |no such column: { iv_column_name }|.
+        ENDIF.
+    ENDCASE.
+  ENDMETHOD.
+
+  METHOD validate_drop_index.
+    DATA ls_index_column TYPE zcl_sqlite_schema=>ty_index_column.
+    DATA ls_entry TYPE zcl_sqlite_catalog=>ty_entry.
+    DATA lo_index TYPE REF TO zcl_sqlite_ast_create_index.
+
+    LOOP AT is_index-columns INTO ls_index_column.
+      IF to_upper( ls_index_column-name ) = to_upper( iv_column_name ).
+        RAISE EXCEPTION TYPE zcx_sqlite_error
+          EXPORTING
+            iv_code    = zcx_sqlite_error=>sqlite_error
+            iv_message = |error in index { is_index-name } after drop column: | &&
+                         |no such column: { iv_column_name }|.
+      ENDIF.
+    ENDLOOP.
+
+    IF is_index-origin <> 'c'.
+      RETURN.
+    ENDIF.
+    ls_entry = catalog_entry(
+      it_entries = it_entries
+      iv_name    = is_index-name ).
+    lo_index ?= zcl_sqlite_parser=>parse_statement( ls_entry-sql ).
+    IF lo_index->get_where( ) IS BOUND
+        AND has_identifier(
+          iv_sql  = lo_index->get_where( )->dump( )
+          iv_name = iv_column_name ) = abap_true.
+      RAISE EXCEPTION TYPE zcx_sqlite_error
+        EXPORTING
+          iv_code    = zcx_sqlite_error=>sqlite_error
+          iv_message = |error in index { is_index-name } after drop column: | &&
+                       |no such column: { iv_column_name }|.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD validate_drop_views.
+    DATA ls_view  TYPE zcl_sqlite_schema=>ty_view.
+    DATA lo_error TYPE REF TO zcx_sqlite_error.
+
+    LOOP AT mo_schema->views( ) INTO ls_view.
+      TRY.
+          validate_view_query( ls_view-statement ).
+        CATCH zcx_sqlite_error INTO lo_error.
+          RAISE EXCEPTION TYPE zcx_sqlite_error
+            EXPORTING
+              iv_code    = zcx_sqlite_error=>sqlite_error
+              iv_message = |error in view { ls_view-name } after drop column: | &&
+                           lo_error->message.
+      ENDTRY.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD validate_view_query.
+    DATA lo_select     TYPE REF TO zcl_sqlite_ast_select.
+    DATA lo_compound   TYPE REF TO zcl_sqlite_ast_compound.
+    DATA lo_subquery   TYPE REF TO zcl_sqlite_ast_subquery_ref.
+    DATA lo_with       TYPE REF TO zcl_sqlite_ast_with.
+    DATA lo_cte        TYPE REF TO zcl_sqlite_ast_cte.
+    DATA lo_error      TYPE REF TO zcx_sqlite_error.
+    DATA lt_previous   TYPE ty_cte_scopes.
+
+    IF io_statement IS INSTANCE OF zcl_sqlite_ast_select.
+      lo_select ?= io_statement.
+      validate_select_references( lo_select ).
+    ELSEIF io_statement IS INSTANCE OF zcl_sqlite_ast_compound.
+      lo_compound ?= io_statement.
+      validate_view_query( lo_compound->get_left( ) ).
+      validate_view_query( lo_compound->get_right( ) ).
+    ELSEIF io_statement IS INSTANCE OF zcl_sqlite_ast_subquery_ref.
+      lo_subquery ?= io_statement.
+      validate_view_query( lo_subquery->get_statement( ) ).
+    ELSEIF io_statement IS INSTANCE OF zcl_sqlite_ast_with.
+      lo_with ?= io_statement.
+      lt_previous = enter_with_scope( lo_with ).
+      TRY.
+          LOOP AT lo_with->get_ctes( ) INTO lo_cte.
+            validate_view_query( lo_cte->get_statement( ) ).
+          ENDLOOP.
+          validate_view_query( lo_with->get_statement( ) ).
+          mt_cte_scope = lt_previous.
+        CATCH zcx_sqlite_error INTO lo_error.
+          mt_cte_scope = lt_previous.
+          RAISE EXCEPTION lo_error.
+      ENDTRY.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD validate_select_references.
+    DATA lo_planner       TYPE REF TO zcl_sqlite_planner.
+    DATA lo_context       TYPE REF TO zcl_sqlite_row.
+    DATA lo_expression    TYPE REF TO zcl_sqlite_ast_node.
+    DATA lo_order_by      TYPE REF TO zcl_sqlite_ast_order_by.
+    DATA lt_from          TYPE zcl_sqlite_ast_select=>ty_from.
+    DATA lt_project       TYPE zcl_sqlite_project=>ty_columns.
+    DATA lt_group_by      TYPE zcl_sqlite_ast_select=>ty_expressions.
+    DATA lt_order_by      TYPE zcl_sqlite_ast_order_by=>ty_list.
+    DATA ls_project       TYPE zcl_sqlite_project=>ty_column.
+    DATA ls_from_plan     TYPE ty_from_plan.
+    DATA ls_from_column   TYPE zcl_sqlite_join=>ty_column.
+
+    lt_from = io_select->get_from( ).
+    IF lines( lt_from ) > 0.
+      lo_planner = NEW zcl_sqlite_planner(
+        io_schema = mo_schema
+        it_from   = lt_from
+        io_where  = io_select->get_where( ) ).
+      ls_from_plan = build_from_list(
+        it_from    = lt_from
+        io_planner = lo_planner ).
+    ENDIF.
+
+    lt_project = project_columns(
+      it_result_columns = io_select->get_columns( )
+      it_table_columns  = ls_from_plan-columns ).
+
+    lo_context = NEW zcl_sqlite_row( ).
+    LOOP AT ls_from_plan-columns INTO ls_from_column.
+      lo_context->add_cell(
+        iv_name       = ls_from_column-name
+        iv_table_name = ls_from_column-table_name
+        io_value      = zcl_sqlite_value=>null( )
+        iv_collation  = ls_from_column-collation
+        iv_hidden     = ls_from_column-hidden ).
+    ENDLOOP.
+
+    LOOP AT lt_project INTO ls_project.
+      zcl_sqlite_expr_eval=>validate_names(
+        io_expression = ls_project-expression
+        io_context    = lo_context ).
+    ENDLOOP.
+
+    IF io_select->get_where( ) IS BOUND.
+      zcl_sqlite_expr_eval=>validate_names(
+        io_expression = io_select->get_where( )
+        io_context    = lo_context ).
+    ENDIF.
+
+    lt_group_by = io_select->get_group_by( ).
+    LOOP AT lt_group_by INTO lo_expression.
+      IF is_result_alias(
+          io_expression      = lo_expression
+          it_project_columns = lt_project ) = abap_false.
+        zcl_sqlite_expr_eval=>validate_names(
+          io_expression = lo_expression
+          io_context    = lo_context ).
+      ENDIF.
+    ENDLOOP.
+
+    IF io_select->get_having( ) IS BOUND
+        AND is_result_alias(
+          io_expression      = io_select->get_having( )
+          it_project_columns = lt_project ) = abap_false.
+      zcl_sqlite_expr_eval=>validate_names(
+        io_expression = io_select->get_having( )
+        io_context    = lo_context ).
+    ENDIF.
+
+    lt_order_by = io_select->get_order_by( ).
+    LOOP AT lt_order_by INTO lo_order_by.
+      IF is_result_alias(
+          io_expression      = lo_order_by->get_expression( )
+          it_project_columns = lt_project ) = abap_false.
+        zcl_sqlite_expr_eval=>validate_names(
+          io_expression = lo_order_by->get_expression( )
+          io_context    = lo_context ).
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD is_result_alias.
+    DATA lo_name    TYPE REF TO zcl_sqlite_ast_name.
+    DATA ls_project TYPE zcl_sqlite_project=>ty_column.
+
+    IF io_expression IS NOT INSTANCE OF zcl_sqlite_ast_name.
+      RETURN.
+    ENDIF.
+    lo_name ?= io_expression.
+    IF lo_name->get_kind( ) <> zcl_sqlite_ast_name=>c_column.
+      RETURN.
+    ENDIF.
+    LOOP AT it_project_columns INTO ls_project.
+      IF to_upper( ls_project-name ) = to_upper( lo_name->get_text( ) ).
+        rv_alias = abap_true.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD alter_rewrite_rows.
+    DATA lt_rows TYPE ty_memory_rows.
+    DATA ls_row TYPE ty_memory_row.
+    DATA lv_tabix TYPE i.
+
+    lt_rows = read_table_rows( is_old_table ).
+    LOOP AT lt_rows INTO ls_row.
+      lv_tabix = sy-tabix.
+      IF iv_add = abap_true.
+        APPEND iv_add_value TO ls_row-values.
+      ENDIF.
+      IF iv_drop_cid >= 0.
+        DELETE ls_row-values INDEX iv_drop_cid + 1.
+      ENDIF.
+      MODIFY lt_rows FROM ls_row INDEX lv_tabix.
+    ENDLOOP.
+    write_table_rows(
+      is_table = is_new_table
+      it_rows  = lt_rows ).
+  ENDMETHOD.
+
+  METHOD add_column_sql.
+    DATA lv_close TYPE i.
+    DATA lv_definition TYPE string.
+
+    lv_definition = extract_add_column( iv_alter_sql ).
+    lv_close = find_column_list_close( iv_table_sql ).
+    IF lv_definition IS INITIAL OR lv_close = 0.
+      rv_sql = iv_table_sql.
+      RETURN.
+    ENDIF.
+
+    rv_sql = substring(
+      val = iv_table_sql
+      off = 0
+      len = lv_close - 1 ) && |, | && lv_definition && substring(
+        val = iv_table_sql
+        off = lv_close - 1 ).
+  ENDMETHOD.
+
+  METHOD drop_column_sql.
+    DATA lt_tokens TYPE zcl_sqlite_tokenizer=>ty_tokens.
+    DATA ls_token TYPE zcl_sqlite_tokenizer=>ty_token.
+    DATA lt_kept TYPE string_table.
+    DATA lv_depth TYPE i.
+    DATA lv_segment_start TYPE i.
+    DATA lv_inner_start TYPE i.
+    DATA lv_close TYPE i.
+    DATA lv_segment TYPE string.
+    DATA lv_joined TYPE string.
+
+    lt_tokens = zcl_sqlite_tokenizer=>tokenize( iv_table_sql ).
+    LOOP AT lt_tokens INTO ls_token.
+      CASE ls_token-kind.
+        WHEN zcl_sqlite_tokenizer=>c_lparen.
+          lv_depth = lv_depth + 1.
+          IF lv_depth = 1.
+            lv_inner_start = ls_token-offset + ls_token-length.
+            lv_segment_start = lv_inner_start.
+          ENDIF.
+        WHEN zcl_sqlite_tokenizer=>c_comma.
+          IF lv_depth = 1.
+            keep_column_segment(
+              EXPORTING
+                iv_sql         = iv_table_sql
+                iv_start       = lv_segment_start
+                iv_end         = ls_token-offset
+                iv_column_name = iv_column_name
+              CHANGING
+                ct_kept        = lt_kept ).
+            lv_segment_start = ls_token-offset + ls_token-length.
+          ENDIF.
+        WHEN zcl_sqlite_tokenizer=>c_rparen.
+          IF lv_depth > 0.
+            lv_depth = lv_depth - 1.
+            IF lv_depth = 0.
+              keep_column_segment(
+                EXPORTING
+                  iv_sql         = iv_table_sql
+                  iv_start       = lv_segment_start
+                  iv_end         = ls_token-offset
+                  iv_column_name = iv_column_name
+                CHANGING
+                  ct_kept        = lt_kept ).
+              lv_close = ls_token-offset.
+              EXIT.
+            ENDIF.
+          ENDIF.
+      ENDCASE.
+    ENDLOOP.
+
+    IF lv_close = 0 OR lv_inner_start = 0.
+      rv_sql = iv_table_sql.
+      RETURN.
+    ENDIF.
+
+    LOOP AT lt_kept INTO lv_segment.
+      IF lv_joined IS NOT INITIAL.
+        lv_joined = lv_joined && |, |.
+      ENDIF.
+      lv_joined = lv_joined && lv_segment.
+    ENDLOOP.
+
+    rv_sql = substring(
+      val = iv_table_sql
+      off = 0
+      len = lv_inner_start - 1 ) && lv_joined && substring(
+        val = iv_table_sql
+        off = lv_close - 1 ).
+  ENDMETHOD.
+
+  METHOD keep_column_segment.
+    DATA lt_tokens TYPE zcl_sqlite_tokenizer=>ty_tokens.
+    DATA ls_token TYPE zcl_sqlite_tokenizer=>ty_token.
+    DATA lv_segment TYPE string.
+    DATA lv_name TYPE string.
+
+    IF iv_end <= iv_start.
+      RETURN.
+    ENDIF.
+    lv_segment = substring(
+      val = iv_sql
+      off = iv_start - 1
+      len = iv_end - iv_start ).
+    lv_segment = shift_left( lv_segment ).
+    lv_segment = shift_right( lv_segment ).
+    lt_tokens = zcl_sqlite_tokenizer=>tokenize( lv_segment ).
+    READ TABLE lt_tokens INTO ls_token INDEX 1.
+    IF sy-subrc <> 0.
+      APPEND lv_segment TO ct_kept.
+      RETURN.
+    ENDIF.
+    IF ls_token-kind <> zcl_sqlite_tokenizer=>c_identifier
+        AND ls_token-kind <> zcl_sqlite_tokenizer=>c_keyword.
+      APPEND lv_segment TO ct_kept.
+      RETURN.
+    ENDIF.
+
+    lv_name = to_upper( ls_token-value ).
+    IF lv_name = 'CONSTRAINT'
+        OR lv_name = 'PRIMARY'
+        OR lv_name = 'UNIQUE'
+        OR lv_name = 'CHECK'
+        OR lv_name = 'FOREIGN'.
+      APPEND lv_segment TO ct_kept.
+      RETURN.
+    ENDIF.
+    IF lv_name <> to_upper( iv_column_name ).
+      APPEND lv_segment TO ct_kept.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD replace_table_declaration.
+    DATA lt_tokens TYPE zcl_sqlite_tokenizer=>ty_tokens.
+    DATA ls_token TYPE zcl_sqlite_tokenizer=>ty_token.
+    DATA lv_after_table TYPE abap_bool.
+
+    lt_tokens = zcl_sqlite_tokenizer=>tokenize( iv_sql ).
+    LOOP AT lt_tokens INTO ls_token.
+      IF lv_after_table = abap_false.
+        IF ls_token-kind = zcl_sqlite_tokenizer=>c_keyword
+            AND to_upper( ls_token-value ) = 'TABLE'.
+          lv_after_table = abap_true.
+        ENDIF.
+        CONTINUE.
+      ENDIF.
+      IF ls_token-kind = zcl_sqlite_tokenizer=>c_keyword
+          AND ( to_upper( ls_token-value ) = 'IF'
+             OR to_upper( ls_token-value ) = 'NOT'
+             OR to_upper( ls_token-value ) = 'EXISTS' ).
+        CONTINUE.
+      ENDIF.
+      IF ls_token-kind <> zcl_sqlite_tokenizer=>c_identifier
+          AND ls_token-kind <> zcl_sqlite_tokenizer=>c_keyword.
+        CONTINUE.
+      ENDIF.
+
+      rv_sql = substring(
+        val = iv_sql
+        off = 0
+        len = ls_token-offset - 1 ) && iv_new_name && substring(
+          val = iv_sql
+          off = ls_token-offset + ls_token-length - 1 ).
+      RETURN.
+    ENDLOOP.
+    rv_sql = iv_sql.
+  ENDMETHOD.
+
+  METHOD replace_index_table.
+    DATA lt_tokens TYPE zcl_sqlite_tokenizer=>ty_tokens.
+    DATA ls_token TYPE zcl_sqlite_tokenizer=>ty_token.
+    DATA lv_after_on TYPE abap_bool.
+
+    lt_tokens = zcl_sqlite_tokenizer=>tokenize( iv_sql ).
+    LOOP AT lt_tokens INTO ls_token.
+      IF lv_after_on = abap_false.
+        IF ls_token-kind = zcl_sqlite_tokenizer=>c_keyword
+            AND to_upper( ls_token-value ) = 'ON'.
+          lv_after_on = abap_true.
+        ENDIF.
+        CONTINUE.
+      ENDIF.
+      IF ls_token-kind <> zcl_sqlite_tokenizer=>c_identifier
+          AND ls_token-kind <> zcl_sqlite_tokenizer=>c_keyword.
+        CONTINUE.
+      ENDIF.
+
+      rv_sql = substring(
+        val = iv_sql
+        off = 0
+        len = ls_token-offset - 1 ) && iv_new_name && substring(
+          val = iv_sql
+          off = ls_token-offset + ls_token-length - 1 ).
+      RETURN.
+    ENDLOOP.
+    rv_sql = iv_sql.
+  ENDMETHOD.
+
+  METHOD extract_add_column.
+    DATA lt_tokens TYPE zcl_sqlite_tokenizer=>ty_tokens.
+    DATA ls_token TYPE zcl_sqlite_tokenizer=>ty_token.
+    DATA lv_after_add TYPE abap_bool.
+    DATA lv_start TYPE i.
+
+    lt_tokens = zcl_sqlite_tokenizer=>tokenize( iv_sql ).
+    LOOP AT lt_tokens INTO ls_token.
+      IF lv_after_add = abap_false.
+        IF ls_token-kind = zcl_sqlite_tokenizer=>c_keyword
+            AND to_upper( ls_token-value ) = 'ADD'.
+          lv_after_add = abap_true.
+        ENDIF.
+        CONTINUE.
+      ENDIF.
+      IF ls_token-kind = zcl_sqlite_tokenizer=>c_keyword
+          AND to_upper( ls_token-value ) = 'COLUMN'.
+        CONTINUE.
+      ENDIF.
+      lv_start = ls_token-offset.
+      EXIT.
+    ENDLOOP.
+
+    IF lv_start > 0.
+      rv_sql = normalized_sql( substring(
+        val = iv_sql
+        off = lv_start - 1 ) ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD find_column_list_close.
+    DATA lt_tokens TYPE zcl_sqlite_tokenizer=>ty_tokens.
+    DATA ls_token TYPE zcl_sqlite_tokenizer=>ty_token.
+    DATA lv_depth TYPE i.
+
+    lt_tokens = zcl_sqlite_tokenizer=>tokenize( iv_sql ).
+    LOOP AT lt_tokens INTO ls_token.
+      CASE ls_token-kind.
+        WHEN zcl_sqlite_tokenizer=>c_lparen.
+          lv_depth = lv_depth + 1.
+        WHEN zcl_sqlite_tokenizer=>c_rparen.
+          IF lv_depth > 0.
+            lv_depth = lv_depth - 1.
+            IF lv_depth = 0.
+              rv_offset = ls_token-offset.
+              RETURN.
+            ENDIF.
+          ENDIF.
+      ENDCASE.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD replace_identifiers.
+    DATA lt_tokens TYPE zcl_sqlite_tokenizer=>ty_tokens.
+    DATA ls_token TYPE zcl_sqlite_tokenizer=>ty_token.
+    DATA lv_pos TYPE i VALUE 1.
+    DATA lv_length TYPE i.
+    DATA lv_changed TYPE abap_bool.
+
+    lt_tokens = zcl_sqlite_tokenizer=>tokenize( iv_sql ).
+    LOOP AT lt_tokens INTO ls_token.
+      IF ls_token-kind <> zcl_sqlite_tokenizer=>c_identifier
+          AND ls_token-kind <> zcl_sqlite_tokenizer=>c_keyword.
+        CONTINUE.
+      ENDIF.
+      IF to_upper( ls_token-value ) <> to_upper( iv_old ).
+        CONTINUE.
+      ENDIF.
+      lv_length = ls_token-offset - lv_pos.
+      IF lv_length > 0.
+        rv_sql = rv_sql && substring(
+          val = iv_sql
+          off = lv_pos - 1
+          len = lv_length ).
+      ENDIF.
+      rv_sql = rv_sql && iv_new.
+      lv_pos = ls_token-offset + ls_token-length.
+      lv_changed = abap_true.
+    ENDLOOP.
+
+    IF lv_changed = abap_false.
+      rv_sql = iv_sql.
+      RETURN.
+    ENDIF.
+    lv_length = strlen( iv_sql ) - lv_pos + 1.
+    IF lv_length > 0.
+      rv_sql = rv_sql && substring(
+        val = iv_sql
+        off = lv_pos - 1
+        len = lv_length ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD quote_identifier.
+    rv_name = |"{ replace( val  = iv_name
+                           sub  = '"'
+                           with = '""'
+                           occ  = 0 ) }"|.
+  ENDMETHOD.
+
+  METHOD sql_references_table.
+    DATA lo_statement TYPE REF TO zcl_sqlite_ast_node.
+    DATA lo_view      TYPE REF TO zcl_sqlite_ast_create_view.
+
+    IF to_upper( iv_type ) = 'VIEW'.
+      TRY.
+          lo_statement = zcl_sqlite_parser=>parse_statement( iv_sql ).
+          IF lo_statement IS INSTANCE OF zcl_sqlite_ast_create_view.
+            lo_view ?= lo_statement.
+            rv_found = statement_references_table(
+              io_statement = lo_view->get_statement( )
+              iv_name      = iv_table_name ).
+            RETURN.
+          ENDIF.
+        CATCH zcx_sqlite_error.
+      ENDTRY.
+    ENDIF.
+
+    rv_found = has_identifier(
+      iv_sql  = iv_sql
+      iv_name = iv_table_name ).
+  ENDMETHOD.
+
+  METHOD has_identifier.
+    DATA lt_tokens TYPE zcl_sqlite_tokenizer=>ty_tokens.
+    DATA ls_token TYPE zcl_sqlite_tokenizer=>ty_token.
+
+    lt_tokens = zcl_sqlite_tokenizer=>tokenize( iv_sql ).
+    LOOP AT lt_tokens INTO ls_token.
+      IF ( ls_token-kind = zcl_sqlite_tokenizer=>c_identifier
+          OR ls_token-kind = zcl_sqlite_tokenizer=>c_keyword )
+          AND to_upper( ls_token-value ) = to_upper( iv_name ).
+        rv_found = abap_true.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD catalog_entry.
+    DATA ls_entry TYPE zcl_sqlite_catalog=>ty_entry.
+
+    LOOP AT it_entries INTO ls_entry.
+      IF to_upper( ls_entry-name ) = to_upper( iv_name ).
+        rs_entry = ls_entry.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD rename_sequence.
+    DATA ls_table TYPE zcl_sqlite_schema=>ty_table.
+    DATA ls_row TYPE ty_memory_row.
+    DATA lt_rows TYPE ty_memory_rows.
+    DATA lo_value TYPE REF TO zcl_sqlite_value.
+
+    ls_table = mo_schema->table( 'sqlite_sequence' ).
+    IF ls_table-name IS INITIAL.
+      RETURN.
+    ENDIF.
+    lt_rows = read_table_rows( ls_table ).
+    LOOP AT lt_rows INTO ls_row.
+      READ TABLE ls_row-values INTO lo_value INDEX 1.
+      IF sy-subrc = 0
+          AND lo_value->is_null( ) = abap_false
+          AND to_upper( lo_value->as_text( ) ) = to_upper( iv_old_name ).
+        MODIFY ls_row-values FROM zcl_sqlite_value=>text( iv_new_name ) INDEX 1.
+        MODIFY lt_rows FROM ls_row INDEX sy-tabix.
+      ENDIF.
+    ENDLOOP.
+    write_table_rows(
+      is_table = ls_table
+      it_rows  = lt_rows ).
   ENDMETHOD.
 
   METHOD execute_create_index.

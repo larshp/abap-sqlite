@@ -57,6 +57,11 @@ CLASS zcl_sqlite_expr_eval DEFINITION
       RETURNING VALUE(rv_aggregate) TYPE abap_bool
       RAISING   zcx_sqlite_error.
 
+    CLASS-METHODS validate_names
+      IMPORTING io_expression TYPE REF TO zcl_sqlite_ast_node
+                io_context    TYPE REF TO zif_sqlite_eval_context
+      RAISING   zcx_sqlite_error.
+
     CLASS-METHODS value_to_aggregate_number
       IMPORTING io_value        TYPE REF TO zcl_sqlite_value
       RETURNING VALUE(ro_value) TYPE REF TO zcl_sqlite_value
@@ -3151,6 +3156,110 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
         rv_aggregate = boolc(
           iv_count = 1 AND iv_star = abap_false ).
     ENDCASE.
+  ENDMETHOD.
+
+  METHOD validate_names.
+    DATA lo_name     TYPE REF TO zcl_sqlite_ast_name.
+    DATA lo_function TYPE REF TO zcl_sqlite_ast_function.
+    DATA lo_unary    TYPE REF TO zcl_sqlite_ast_unary.
+    DATA lo_binary   TYPE REF TO zcl_sqlite_ast_binary.
+    DATA lo_case     TYPE REF TO zcl_sqlite_ast_case.
+    DATA lo_cast     TYPE REF TO zcl_sqlite_ast_cast.
+    DATA lo_between  TYPE REF TO zcl_sqlite_ast_between.
+    DATA lo_in       TYPE REF TO zcl_sqlite_ast_in.
+    DATA lo_collate  TYPE REF TO zcl_sqlite_ast_collate.
+    DATA lo_like     TYPE REF TO zcl_sqlite_ast_like.
+    DATA lo_argument TYPE REF TO zcl_sqlite_ast_node.
+    DATA ls_when     TYPE zcl_sqlite_ast_case=>ty_when.
+
+    IF io_expression IS NOT BOUND.
+      RETURN.
+    ENDIF.
+
+    IF io_expression IS INSTANCE OF zcl_sqlite_ast_name.
+      lo_name ?= io_expression.
+      IF lo_name->get_kind( ) = zcl_sqlite_ast_name=>c_column.
+        io_context->value_of( lo_name->get_text( ) ).
+      ENDIF.
+    ELSEIF io_expression IS INSTANCE OF zcl_sqlite_ast_function.
+      lo_function ?= io_expression.
+      LOOP AT lo_function->get_arguments( ) INTO lo_argument.
+        validate_names(
+          io_expression = lo_argument
+          io_context    = io_context ).
+      ENDLOOP.
+    ELSEIF io_expression IS INSTANCE OF zcl_sqlite_ast_unary.
+      lo_unary ?= io_expression.
+      validate_names(
+        io_expression = lo_unary->get_operand( )
+        io_context    = io_context ).
+    ELSEIF io_expression IS INSTANCE OF zcl_sqlite_ast_binary.
+      lo_binary ?= io_expression.
+      validate_names(
+        io_expression = lo_binary->get_left( )
+        io_context    = io_context ).
+      validate_names(
+        io_expression = lo_binary->get_right( )
+        io_context    = io_context ).
+    ELSEIF io_expression IS INSTANCE OF zcl_sqlite_ast_case.
+      lo_case ?= io_expression.
+      validate_names(
+        io_expression = lo_case->get_base( )
+        io_context    = io_context ).
+      LOOP AT lo_case->get_whens( ) INTO ls_when.
+        validate_names(
+          io_expression = ls_when-condition
+          io_context    = io_context ).
+        validate_names(
+          io_expression = ls_when-result
+          io_context    = io_context ).
+      ENDLOOP.
+      validate_names(
+        io_expression = lo_case->get_else( )
+        io_context    = io_context ).
+    ELSEIF io_expression IS INSTANCE OF zcl_sqlite_ast_cast.
+      lo_cast ?= io_expression.
+      validate_names(
+        io_expression = lo_cast->get_expression( )
+        io_context    = io_context ).
+    ELSEIF io_expression IS INSTANCE OF zcl_sqlite_ast_between.
+      lo_between ?= io_expression.
+      validate_names(
+        io_expression = lo_between->get_expression( )
+        io_context    = io_context ).
+      validate_names(
+        io_expression = lo_between->get_low( )
+        io_context    = io_context ).
+      validate_names(
+        io_expression = lo_between->get_high( )
+        io_context    = io_context ).
+    ELSEIF io_expression IS INSTANCE OF zcl_sqlite_ast_in.
+      lo_in ?= io_expression.
+      validate_names(
+        io_expression = lo_in->get_expression( )
+        io_context    = io_context ).
+      LOOP AT lo_in->get_values( ) INTO lo_argument.
+        validate_names(
+          io_expression = lo_argument
+          io_context    = io_context ).
+      ENDLOOP.
+    ELSEIF io_expression IS INSTANCE OF zcl_sqlite_ast_collate.
+      lo_collate ?= io_expression.
+      validate_names(
+        io_expression = lo_collate->get_expression( )
+        io_context    = io_context ).
+    ELSEIF io_expression IS INSTANCE OF zcl_sqlite_ast_like.
+      lo_like ?= io_expression.
+      validate_names(
+        io_expression = lo_like->get_expression( )
+        io_context    = io_context ).
+      validate_names(
+        io_expression = lo_like->get_pattern( )
+        io_context    = io_context ).
+      validate_names(
+        io_expression = lo_like->get_escape( )
+        io_context    = io_context ).
+    ENDIF.
   ENDMETHOD.
 
   METHOD contains_aggregate.

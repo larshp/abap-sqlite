@@ -32,6 +32,7 @@ CLASS ltcl_database DEFINITION FINAL FOR TESTING
     METHODS views FOR TESTING RAISING zcx_sqlite_error.
     METHODS compound_selects FOR TESTING RAISING zcx_sqlite_error.
     METHODS ctes FOR TESTING RAISING zcx_sqlite_error.
+    METHODS alter_table FOR TESTING RAISING zcx_sqlite_error.
 
     TYPES: BEGIN OF ty_abap_row,
              id      TYPE i,
@@ -4213,6 +4214,219 @@ CLASS ltcl_database IMPLEMENTATION.
           msg = 'recursive CTE shape error' ).
     ENDTRY.
 
+    lo_database->close( ).
+    lo_vfs->zif_sqlite_vfs~delete( lv_name ).
+  ENDMETHOD.
+
+  METHOD alter_table.
+    DATA lo_vfs       TYPE REF TO zcl_sqlite_vfs_table.
+    DATA lo_database  TYPE REF TO zcl_sqlite_database.
+    DATA lo_error     TYPE REF TO zcx_sqlite_error.
+    DATA lv_name      TYPE string.
+    DATA rs_result    TYPE zcl_sqlite_database=>ty_result.
+    DATA ls_row       TYPE zcl_sqlite_record=>ty_values.
+    DATA lo_value     TYPE REF TO zcl_sqlite_value.
+
+    lv_name = 'test/m7_10_alter_table.db'.
+    lo_vfs = NEW zcl_sqlite_vfs_table( ).
+    lo_vfs->zif_sqlite_vfs~delete( lv_name ).
+
+    lo_database = zcl_sqlite_database=>open( lv_name ).
+    lo_database->execute( 'CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT)' ).
+    lo_database->execute( 'INSERT INTO people VALUES (1, ''a''), (2, ''b'')' ).
+
+    lo_database->execute( 'ALTER TABLE people ADD COLUMN age INTEGER DEFAULT 30' ).
+    rs_result = lo_database->query( 'SELECT id, name, age FROM people ORDER BY id' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lines( rs_result-columns )
+      exp = 3
+      msg = 'ADD COLUMN result width' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 3.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 30
+      msg = 'ADD COLUMN default fills existing rows' ).
+
+    lo_database->execute( 'INSERT INTO people (id, name) VALUES (3, ''c'')' ).
+    rs_result = lo_database->query( 'SELECT age FROM people WHERE id = 3' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 30
+      msg = 'ADD COLUMN default applies to new rows' ).
+
+    TRY.
+        lo_database->execute( 'ALTER TABLE people ADD COLUMN required TEXT NOT NULL' ).
+        cl_abap_unit_assert=>fail( 'NOT NULL column without default was accepted' ).
+      CATCH zcx_sqlite_error INTO lo_error.
+        cl_abap_unit_assert=>assert_equals(
+          act = lo_error->message
+          exp = 'Cannot add a NOT NULL column with default value NULL'
+          msg = 'ADD COLUMN NOT NULL error' ).
+    ENDTRY.
+    TRY.
+        lo_database->execute( 'ALTER TABLE people ADD COLUMN uniq TEXT UNIQUE' ).
+        cl_abap_unit_assert=>fail( 'UNIQUE column was accepted' ).
+      CATCH zcx_sqlite_error INTO lo_error.
+        cl_abap_unit_assert=>assert_equals(
+          act = lo_error->message
+          exp = 'Cannot add a UNIQUE column'
+          msg = 'ADD COLUMN UNIQUE error' ).
+    ENDTRY.
+    TRY.
+        lo_database->execute( 'ALTER TABLE people ADD COLUMN key2 INTEGER PRIMARY KEY' ).
+        cl_abap_unit_assert=>fail( 'PRIMARY KEY column was accepted' ).
+      CATCH zcx_sqlite_error INTO lo_error.
+        cl_abap_unit_assert=>assert_equals(
+          act = lo_error->message
+          exp = 'Cannot add a PRIMARY KEY column'
+          msg = 'ADD COLUMN PRIMARY KEY error' ).
+    ENDTRY.
+
+    lo_database->execute( 'CREATE INDEX people_name ON people(name)' ).
+    lo_database->execute( 'CREATE VIEW people_view AS SELECT name FROM people' ).
+    lo_database->execute( 'ALTER TABLE people RENAME COLUMN name TO full_name' ).
+    rs_result = lo_database->query( 'SELECT full_name FROM people WHERE full_name = ''b''' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lines( rs_result-rows )
+      exp = 1
+      msg = 'RENAME COLUMN keeps data' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = count_rows( io_database = lo_database iv_sql = 'SELECT * FROM people_view' )
+      exp = 3
+      msg = 'RENAME COLUMN updates view' ).
+
+    lo_database->execute( 'ALTER TABLE people RENAME TO persons' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = count_rows( io_database = lo_database iv_sql = 'SELECT * FROM persons' )
+      exp = 3
+      msg = 'RENAME TO keeps data' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = count_rows( io_database = lo_database iv_sql = 'SELECT * FROM people_view' )
+      exp = 3
+      msg = 'RENAME TO updates view' ).
+    rs_result = lo_database->query( 'SELECT full_name FROM persons WHERE full_name = ''a''' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lines( rs_result-rows )
+      exp = 1
+      msg = 'RENAME TO keeps index' ).
+
+    lo_database->execute( 'CREATE TABLE droptest (id INTEGER PRIMARY KEY, a TEXT, b TEXT, c TEXT)' ).
+    lo_database->execute( 'INSERT INTO droptest VALUES (1, ''a'', ''b'', ''c'')' ).
+    lo_database->execute( 'ALTER TABLE droptest DROP COLUMN b' ).
+    rs_result = lo_database->query( 'SELECT id, a, c FROM droptest' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lines( rs_result-columns )
+      exp = 3
+      msg = 'DROP COLUMN result width' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 3.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_text( )
+      exp = 'c'
+      msg = 'DROP COLUMN keeps following values' ).
+
+    TRY.
+        lo_database->execute( 'ALTER TABLE droptest DROP COLUMN missing' ).
+        cl_abap_unit_assert=>fail( 'missing DROP COLUMN was accepted' ).
+      CATCH zcx_sqlite_error INTO lo_error.
+        cl_abap_unit_assert=>assert_equals(
+          act = lo_error->message
+          exp = 'no such column: "missing"'
+          msg = 'DROP COLUMN missing error' ).
+    ENDTRY.
+    TRY.
+        lo_database->execute( 'ALTER TABLE droptest DROP COLUMN id' ).
+        cl_abap_unit_assert=>fail( 'PRIMARY KEY DROP COLUMN was accepted' ).
+      CATCH zcx_sqlite_error INTO lo_error.
+        cl_abap_unit_assert=>assert_equals(
+          act = lo_error->message
+          exp = 'cannot drop PRIMARY KEY column: "id"'
+          msg = 'DROP COLUMN primary key error' ).
+    ENDTRY.
+
+    lo_database->execute( 'CREATE TABLE drop_unique (id INTEGER PRIMARY KEY, a TEXT UNIQUE)' ).
+    TRY.
+        lo_database->execute( 'ALTER TABLE drop_unique DROP COLUMN a' ).
+        cl_abap_unit_assert=>fail( 'UNIQUE DROP COLUMN was accepted' ).
+      CATCH zcx_sqlite_error INTO lo_error.
+        cl_abap_unit_assert=>assert_equals(
+          act = lo_error->message
+          exp = 'cannot drop UNIQUE column: "a"'
+          msg = 'DROP COLUMN unique error' ).
+    ENDTRY.
+
+    lo_database->execute( 'CREATE TABLE drop_index (id INTEGER PRIMARY KEY, a TEXT)' ).
+    lo_database->execute( 'CREATE INDEX drop_index_a ON drop_index(a)' ).
+    TRY.
+        lo_database->execute( 'ALTER TABLE drop_index DROP COLUMN a' ).
+        cl_abap_unit_assert=>fail( 'indexed DROP COLUMN was accepted' ).
+      CATCH zcx_sqlite_error INTO lo_error.
+        cl_abap_unit_assert=>assert_equals(
+          act = lo_error->message
+          exp = 'error in index drop_index_a after drop column: no such column: a'
+          msg = 'DROP COLUMN index error' ).
+    ENDTRY.
+
+    lo_database->execute( 'CREATE TABLE drop_view (id INTEGER PRIMARY KEY, a TEXT)' ).
+    lo_database->execute( 'CREATE VIEW drop_view_a AS SELECT a FROM drop_view' ).
+    TRY.
+        lo_database->execute( 'ALTER TABLE drop_view DROP COLUMN a' ).
+        cl_abap_unit_assert=>fail( 'viewed DROP COLUMN was accepted' ).
+      CATCH zcx_sqlite_error INTO lo_error.
+        cl_abap_unit_assert=>assert_equals(
+          act = lo_error->message
+          exp = 'error in view drop_view_a after drop column: no such column: a'
+          msg = 'DROP COLUMN view error' ).
+    ENDTRY.
+
+    lo_database->execute( 'CREATE TABLE wr (id INTEGER PRIMARY KEY, a TEXT) WITHOUT ROWID' ).
+    lo_database->execute( 'INSERT INTO wr VALUES (1, ''x'')' ).
+    lo_database->execute( 'ALTER TABLE wr ADD COLUMN b TEXT DEFAULT ''y''' ).
+    lo_database->execute( 'ALTER TABLE wr RENAME COLUMN a TO old_a' ).
+    lo_database->execute( 'ALTER TABLE wr DROP COLUMN old_a' ).
+    lo_database->execute( 'ALTER TABLE wr RENAME TO wr2' ).
+    rs_result = lo_database->query( 'SELECT id, b FROM wr2' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 2.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_text( )
+      exp = 'y'
+      msg = 'WITHOUT ROWID ALTER TABLE rows' ).
+
+    lo_database->execute( 'CREATE TABLE cte_alter (id INTEGER PRIMARY KEY, a TEXT, b TEXT)' ).
+    lo_database->execute(
+      'CREATE VIEW cte_alter_view AS' &&
+      ' WITH c AS (SELECT id, a FROM cte_alter) SELECT * FROM c' ).
+    lo_database->execute( 'ALTER TABLE cte_alter DROP COLUMN b' ).
+    rs_result = lo_database->query( 'SELECT * FROM cte_alter_view' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lines( rs_result-columns )
+      exp = 2
+      msg = 'DROP COLUMN validates CTE view' ).
+
+    lo_database->execute( 'CREATE TABLE cte_drop (id INTEGER PRIMARY KEY, a TEXT, b TEXT)' ).
+    lo_database->execute(
+      'CREATE VIEW cte_drop_view AS' &&
+      ' WITH c AS (SELECT a FROM cte_drop) SELECT * FROM c' ).
+    TRY.
+        lo_database->execute( 'ALTER TABLE cte_drop DROP COLUMN a' ).
+        cl_abap_unit_assert=>fail( 'CTE view DROP COLUMN was accepted' ).
+      CATCH zcx_sqlite_error INTO lo_error.
+        cl_abap_unit_assert=>assert_equals(
+          act = lo_error->message
+          exp = 'error in view cte_drop_view after drop column: no such column: a'
+          msg = 'DROP COLUMN CTE view error' ).
+    ENDTRY.
+
+    lo_database->close( ).
+    lo_database = zcl_sqlite_database=>open( lv_name ).
+    cl_abap_unit_assert=>assert_equals(
+      act = count_rows( io_database = lo_database iv_sql = 'SELECT * FROM wr2' )
+      exp = 1
+      msg = 'ALTER TABLE survives reopen' ).
     lo_database->close( ).
     lo_vfs->zif_sqlite_vfs~delete( lv_name ).
   ENDMETHOD.

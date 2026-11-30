@@ -1218,6 +1218,77 @@ async function verifyViews(SQL, tempDir) {
   );
 }
 
+async function verifyAlterTable(SQL, tempDir) {
+  const fileName = (await zcl_sqlite_scenario.alter_table({rv_name: 1})).get();
+  const exported = await openExported(SQL, tempDir, fileName, "alter-table.db");
+  const reference = new SQL.Database();
+  const statements = [
+    "CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT, score INTEGER)",
+    "INSERT INTO people VALUES (1, 'Ada', 10), (2, 'Grace', 20), (3, 'Linus', 30)",
+    "CREATE INDEX people_name ON people(name)",
+    "CREATE VIEW people_view AS SELECT id, name, score FROM people WHERE score >= 20",
+    "ALTER TABLE people ADD COLUMN active INTEGER DEFAULT 1",
+    "INSERT INTO people VALUES (4, 'Margaret', 40, 0)",
+    "ALTER TABLE people RENAME COLUMN score TO points",
+    "ALTER TABLE people RENAME TO persons",
+    "CREATE TABLE notes (id INTEGER PRIMARY KEY, person_id INTEGER, body TEXT)",
+    "INSERT INTO notes VALUES (1, 1, 'first'), (2, 2, 'second')",
+    "ALTER TABLE notes ADD COLUMN tag TEXT DEFAULT 'new'",
+    "ALTER TABLE notes DROP COLUMN body",
+    "CREATE TABLE scratch (id INTEGER PRIMARY KEY, a TEXT, b INTEGER)",
+    "INSERT INTO scratch VALUES (1, 'x', 5), (2, 'y', 6)",
+    "ALTER TABLE scratch DROP COLUMN a",
+    "CREATE INDEX scratch_b ON scratch(b)",
+    "ALTER TABLE scratch RENAME COLUMN b TO value",
+    "ALTER TABLE scratch RENAME TO scratch2",
+  ];
+
+  try {
+    for (const sql of statements) {
+      reference.run(sql);
+    }
+
+    assert.equal(scalar(exported.db, "PRAGMA integrity_check"), "ok", "integrity_check failed");
+    assert.deepEqual(
+      rows(exported.db, "SELECT type, name, tbl_name, rootpage, sql FROM sqlite_schema ORDER BY rowid"),
+      rows(reference, "SELECT type, name, tbl_name, rootpage, sql FROM sqlite_schema ORDER BY rowid"),
+      "sqlite_schema rows differ",
+    );
+    assert.deepEqual(tableNames(exported.db), tableNames(reference), "table list differs");
+    assert.deepEqual(
+      typedRows(exported.db, "persons", ["id", "name", "points", "active"]),
+      typedRows(reference, "persons", ["id", "name", "points", "active"]),
+      "rows after RENAME/ADD differ",
+    );
+    assert.deepEqual(
+      typedRows(exported.db, "notes", ["id", "person_id", "tag"]),
+      typedRows(reference, "notes", ["id", "person_id", "tag"]),
+      "rows after ADD/DROP differ",
+    );
+    assert.deepEqual(
+      typedRows(exported.db, "scratch2", ["id", "value"]),
+      typedRows(reference, "scratch2", ["id", "value"]),
+      "rows after DROP/RENAME differ",
+    );
+
+    for (const sql of [
+      "SELECT id, name, points, active FROM persons ORDER BY id",
+      "SELECT * FROM people_view ORDER BY id",
+      "SELECT id, name FROM persons INDEXED BY people_name WHERE name >= 'Grace' ORDER BY name",
+      "SELECT id, value FROM scratch2 INDEXED BY scratch_b WHERE value > 5 ORDER BY value",
+    ]) {
+      assert.deepEqual(rows(exported.db, sql), rows(reference, sql), `ALTER TABLE query differs: ${sql}`);
+    }
+  } finally {
+    exported.db.close();
+    reference.close();
+  }
+
+  console.log(
+    `export-and-verify: ${fileName} ok (${exported.bytes.length} bytes, ${exported.blocks} blocks, alter table)`,
+  );
+}
+
 async function verifyDrop(SQL, tempDir) {
   const fileName = (await zcl_sqlite_scenario.drop_objects({rv_name: 1})).get();
   const exported = await openExported(SQL, tempDir, fileName, "drop.db");
@@ -1316,6 +1387,7 @@ try {
     ["constraints", verifyColumnConstraints],
     ["unique", verifyUniqueKeys],
     ["views", verifyViews],
+    ["alter-table", verifyAlterTable],
     ["conflict", verifyConflict],
     ["autoincrement", verifyAutoincrement],
     ["without-rowid", verifyWithoutRowid],

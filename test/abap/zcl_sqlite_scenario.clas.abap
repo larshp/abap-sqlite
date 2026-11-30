@@ -7,6 +7,7 @@ CLASS zcl_sqlite_scenario DEFINITION
   CREATE PUBLIC.
 
   PUBLIC SECTION.
+    CONSTANTS c_alter_table_database TYPE string VALUE 'compat/alter-table.db'.
     CONSTANTS c_autoincrement_database TYPE string VALUE 'compat/autoincrement.db'.
     CONSTANTS c_conflict_database TYPE string VALUE 'compat/conflict.db'.
     CONSTANTS c_constraints_database TYPE string VALUE 'compat/constraints.db'.
@@ -27,6 +28,10 @@ CLASS zcl_sqlite_scenario DEFINITION
     CONSTANTS c_unique_database TYPE string VALUE 'compat/unique.db'.
     CONSTANTS c_views_database TYPE string VALUE 'compat/views.db'.
     CONSTANTS c_without_rowid_database TYPE string VALUE 'compat/without-rowid.db'.
+
+    CLASS-METHODS alter_table
+      RETURNING VALUE(rv_name) TYPE string
+      RAISING   zcx_sqlite_error.
 
     CLASS-METHODS create_empty
       RETURNING VALUE(rv_name) TYPE string
@@ -124,6 +129,39 @@ ENDCLASS.
 
 
 CLASS zcl_sqlite_scenario IMPLEMENTATION.
+
+  METHOD alter_table.
+    DATA lo_vfs      TYPE REF TO zif_sqlite_vfs.
+    DATA lo_database TYPE REF TO zcl_sqlite_database.
+
+    lo_vfs = NEW zcl_sqlite_vfs_table( ).
+    lo_vfs->delete( c_alter_table_database ).
+
+    lo_database = zcl_sqlite_database=>open( c_alter_table_database ).
+    lo_database->execute( 'CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT, score INTEGER)' ).
+    lo_database->execute( 'INSERT INTO people VALUES (1, ''Ada'', 10), (2, ''Grace'', 20), (3, ''Linus'', 30)' ).
+    lo_database->execute( 'CREATE INDEX people_name ON people(name)' ).
+    lo_database->execute( 'CREATE VIEW people_view AS SELECT id, name, score FROM people WHERE score >= 20' ).
+    lo_database->execute( 'ALTER TABLE people ADD COLUMN active INTEGER DEFAULT 1' ).
+    lo_database->execute( 'INSERT INTO people VALUES (4, ''Margaret'', 40, 0)' ).
+    lo_database->execute( 'ALTER TABLE people RENAME COLUMN score TO points' ).
+    lo_database->execute( 'ALTER TABLE people RENAME TO persons' ).
+
+    lo_database->execute( 'CREATE TABLE notes (id INTEGER PRIMARY KEY, person_id INTEGER, body TEXT)' ).
+    lo_database->execute( 'INSERT INTO notes VALUES (1, 1, ''first''), (2, 2, ''second'')' ).
+    lo_database->execute( 'ALTER TABLE notes ADD COLUMN tag TEXT DEFAULT ''new''' ).
+    lo_database->execute( 'ALTER TABLE notes DROP COLUMN body' ).
+
+    lo_database->execute( 'CREATE TABLE scratch (id INTEGER PRIMARY KEY, a TEXT, b INTEGER)' ).
+    lo_database->execute( 'INSERT INTO scratch VALUES (1, ''x'', 5), (2, ''y'', 6)' ).
+    lo_database->execute( 'ALTER TABLE scratch DROP COLUMN a' ).
+    lo_database->execute( 'CREATE INDEX scratch_b ON scratch(b)' ).
+    lo_database->execute( 'ALTER TABLE scratch RENAME COLUMN b TO value' ).
+    lo_database->execute( 'ALTER TABLE scratch RENAME TO scratch2' ).
+    lo_database->close( ).
+
+    rv_name = c_alter_table_database.
+  ENDMETHOD.
 
   METHOD create_table.
     DATA lo_vfs      TYPE REF TO zif_sqlite_vfs.

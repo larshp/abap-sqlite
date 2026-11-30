@@ -38,6 +38,13 @@ CLASS zcl_sqlite_catalog DEFINITION
                 it_names TYPE ty_names
       RAISING   zcx_sqlite_error.
 
+* replace one entry in place so its schema rowid stays stable, used by ALTER TABLE
+    CLASS-METHODS update
+      IMPORTING io_pager TYPE REF TO zcl_sqlite_pager
+                iv_name  TYPE string
+                is_entry TYPE ty_entry
+      RAISING   zcx_sqlite_error.
+
   PROTECTED SECTION.
   PRIVATE SECTION.
     CLASS-METHODS as_text
@@ -180,6 +187,55 @@ CLASS zcl_sqlite_catalog IMPLEMENTATION.
     LOOP AT lt_rowids INTO lv_rowid.
       lo_writer->delete_row( lv_rowid ).
     ENDLOOP.
+  ENDMETHOD.
+
+  METHOD update.
+    DATA lo_cursor TYPE REF TO zcl_sqlite_cursor.
+    DATA lo_writer TYPE REF TO zcl_sqlite_btree_writer.
+    DATA lt_values TYPE zcl_sqlite_record=>ty_values.
+    DATA lo_value TYPE REF TO zcl_sqlite_value.
+    DATA lv_found TYPE abap_bool.
+    DATA lv_name TYPE string.
+    DATA lv_rowid TYPE int8.
+
+    lo_cursor = NEW zcl_sqlite_cursor(
+      io_pager     = io_pager
+      iv_root_page = 1 ).
+
+    lv_found = lo_cursor->first( ).
+    WHILE lv_found = abap_true.
+      lt_values = lo_cursor->values( ).
+      READ TABLE lt_values INTO lo_value INDEX 2.
+      lv_name = lo_value->as_text( ).
+      IF to_upper( lv_name ) = to_upper( iv_name ).
+        lv_rowid = lo_cursor->rowid( ).
+        EXIT.
+      ENDIF.
+      lv_found = lo_cursor->next( ).
+    ENDWHILE.
+
+    IF lv_found = abap_false.
+      fail( |sqlite_schema entry not found: { iv_name }| ).
+    ENDIF.
+
+    CLEAR lt_values.
+    APPEND zcl_sqlite_value=>text( is_entry-type ) TO lt_values.
+    APPEND zcl_sqlite_value=>text( is_entry-name ) TO lt_values.
+    APPEND zcl_sqlite_value=>text( is_entry-tbl_name ) TO lt_values.
+    APPEND zcl_sqlite_value=>integer( is_entry-rootpage ) TO lt_values.
+    IF is_entry-sql_is_null = abap_true.
+      APPEND zcl_sqlite_value=>null( ) TO lt_values.
+    ELSE.
+      APPEND zcl_sqlite_value=>text( is_entry-sql ) TO lt_values.
+    ENDIF.
+
+    lo_writer = NEW zcl_sqlite_btree_writer(
+      io_pager     = io_pager
+      iv_root_page = 1 ).
+    lo_writer->delete_row( lv_rowid ).
+    lo_writer->insert_row(
+      iv_rowid   = lv_rowid
+      iv_payload = zcl_sqlite_record=>encode( lt_values ) ).
   ENDMETHOD.
 
   METHOD as_text.

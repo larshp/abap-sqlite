@@ -160,6 +160,10 @@ CLASS zcl_sqlite_parser DEFINITION
       RETURNING VALUE(ro_statement) TYPE REF TO zcl_sqlite_ast_node
       RAISING   zcx_sqlite_error.
 
+    METHODS parse_alter_table
+      RETURNING VALUE(ro_statement) TYPE REF TO zcl_sqlite_ast_node
+      RAISING   zcx_sqlite_error.
+
     METHODS parse_create_table
       IMPORTING iv_temporary        TYPE abap_bool
       RETURNING VALUE(ro_statement) TYPE REF TO zcl_sqlite_ast_create_table
@@ -602,6 +606,8 @@ CLASS zcl_sqlite_parser IMPLEMENTATION.
   METHOD parse_statement_body.
     IF is_keyword( 'CREATE' ) = abap_true.
       ro_statement = parse_create( ).
+    ELSEIF is_keyword( 'ALTER' ) = abap_true.
+      ro_statement = parse_alter_table( ).
     ELSEIF is_keyword( 'DROP' ) = abap_true.
       ro_statement = parse_drop( ).
     ELSEIF is_keyword( 'INSERT' ) = abap_true.
@@ -625,8 +631,8 @@ CLASS zcl_sqlite_parser IMPLEMENTATION.
         OR is_kind( zcl_sqlite_tokenizer=>c_lparen ) = abap_true.
       ro_statement = parse_select_statement( ).
     ELSE.
-      fail( |expected CREATE, DROP, INSERT, UPDATE, DELETE, BEGIN, COMMIT, END, ROLLBACK, | &&
-            |PRAGMA, EXPLAIN, SELECT, VALUES or WITH| ).
+      fail( |expected CREATE, ALTER, DROP, INSERT, UPDATE, DELETE, BEGIN, COMMIT, END, | &&
+            |ROLLBACK, PRAGMA, EXPLAIN, SELECT, VALUES or WITH| ).
     ENDIF.
   ENDMETHOD.
 
@@ -915,6 +921,58 @@ CLASS zcl_sqlite_parser IMPLEMENTATION.
       iv_if_not_exists = lv_if_not_exists
       it_columns       = lt_columns
       io_where         = lo_where ).
+  ENDMETHOD.
+
+  METHOD parse_alter_table.
+    DATA lv_table_name TYPE string.
+    DATA lv_action     TYPE string.
+    DATA lv_new_name   TYPE string.
+    DATA lv_old_column TYPE string.
+    DATA lv_new_column TYPE string.
+    DATA lo_column     TYPE REF TO zcl_sqlite_ast_column_def.
+
+    expect_keyword( 'ALTER' ).
+    expect_keyword( 'TABLE' ).
+    lv_table_name = parse_object_name( ).
+
+    IF is_keyword( 'RENAME' ) = abap_true.
+      advance( ).
+      IF is_keyword( 'COLUMN' ) = abap_true.
+        advance( ).
+        lv_action = zcl_sqlite_ast_alter_table=>c_rename_column.
+        lv_old_column = parse_identifier( ).
+        expect_keyword( 'TO' ).
+        lv_new_column = parse_identifier( ).
+      ELSE.
+        lv_action = zcl_sqlite_ast_alter_table=>c_rename_to.
+        expect_keyword( 'TO' ).
+        lv_new_name = parse_object_name( ).
+      ENDIF.
+    ELSEIF is_keyword( 'ADD' ) = abap_true.
+      advance( ).
+      IF is_keyword( 'COLUMN' ) = abap_true.
+        advance( ).
+      ENDIF.
+      lv_action = zcl_sqlite_ast_alter_table=>c_add_column.
+      lo_column = parse_column_def( ).
+    ELSEIF is_keyword( 'DROP' ) = abap_true.
+      advance( ).
+      IF is_keyword( 'COLUMN' ) = abap_true.
+        advance( ).
+      ENDIF.
+      lv_action = zcl_sqlite_ast_alter_table=>c_drop_column.
+      lv_old_column = parse_identifier( ).
+    ELSE.
+      fail( 'expected RENAME, ADD or DROP after ALTER TABLE' ).
+    ENDIF.
+
+    ro_statement = NEW zcl_sqlite_ast_alter_table(
+      iv_table_name = lv_table_name
+      iv_action     = lv_action
+      iv_new_name   = lv_new_name
+      iv_old_column = lv_old_column
+      iv_new_column = lv_new_column
+      io_column     = lo_column ).
   ENDMETHOD.
 
   METHOD parse_drop.
