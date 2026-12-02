@@ -25,6 +25,11 @@ CLASS ltcl_expr_eval DEFINITION FINAL FOR TESTING
     METHODS scalar_blobs FOR TESTING RAISING zcx_sqlite_error.
     METHODS function_errors FOR TESTING.
     METHODS random_function FOR TESTING RAISING zcx_sqlite_error.
+    METHODS date_time_parsing FOR TESTING RAISING zcx_sqlite_error.
+    METHODS date_time_numeric FOR TESTING RAISING zcx_sqlite_error.
+    METHODS date_time_modifiers FOR TESTING RAISING zcx_sqlite_error.
+    METHODS date_time_formatting FOR TESTING RAISING zcx_sqlite_error.
+    METHODS date_time_errors FOR TESTING RAISING zcx_sqlite_error.
 
     METHODS assert_integer
       IMPORTING iv_sql      TYPE string
@@ -622,6 +627,127 @@ CLASS ltcl_expr_eval IMPLEMENTATION.
       msg = 'random() returns an integer' ).
     assert_text( iv_sql      = 'SELECT typeof(random())'
                  iv_expected = 'integer' ).
+  ENDMETHOD.
+
+  METHOD date_time_parsing.
+    assert_text( iv_sql      = 'SELECT date(''2024-02-29'')'
+                 iv_expected = '2024-02-29' ).
+    assert_text( iv_sql      = 'SELECT date(''2024-02-29T12:34:56Z'')'
+                 iv_expected = '2024-02-29' ).
+    assert_text( iv_sql      = 'SELECT date(''2024-02-29 12:34:56+02:30'')'
+                 iv_expected = '2024-02-29' ).
+    assert_text( iv_sql      = 'SELECT date(''2024-02-29 24:00:00'')'
+                 iv_expected = '2024-03-01' ).
+    assert_text( iv_sql      = 'SELECT date(''2024-02-30'')'
+                 iv_expected = '2024-03-01' ).
+    assert_null( 'SELECT date(''2024-2-9'')' ).
+    assert_text( iv_sql      = 'SELECT date(''12:34:56'')'
+                 iv_expected = '2000-01-01' ).
+    assert_text( iv_sql      = 'SELECT time(''2024-02-29 12:34:56.789'')'
+                 iv_expected = '12:34:56' ).
+    assert_text( iv_sql      = 'SELECT time(''2024-02-29 12:34:56.789'', ''subsec'')'
+                 iv_expected = '12:34:56.789' ).
+    assert_text( iv_sql      = 'SELECT datetime(''2024-02-29 12:34:56.789'')'
+                 iv_expected = '2024-02-29 12:34:56' ).
+    assert_text( iv_sql      = 'SELECT datetime(''2024-02-29 12:34:56.789'', ''subsec'')'
+                 iv_expected = '2024-02-29 12:34:56.789' ).
+    assert_text( iv_sql      = 'SELECT datetime(''2024-02-29 24:00:00'')'
+                 iv_expected = '2024-03-01 00:00:00' ).
+    assert_null( 'SELECT datetime(''2024-02-29 24:00:01'')' ).
+    assert_null( 'SELECT time(''24:00:01'')' ).
+    assert_text( iv_sql      = 'SELECT datetime(''2024-02-29 12:34:56-05:30'')'
+                 iv_expected = '2024-02-29 18:04:56' ).
+  ENDMETHOD.
+
+  METHOD date_time_numeric.
+    assert_real( iv_sql      = 'SELECT julianday(''2000-01-01 12:00:00'')'
+                 iv_expected = '2451545.0' ).
+    assert_real( iv_sql      = 'SELECT julianday(''2024-02-29 12:34:56.789'')'
+                 iv_expected = '2460370.024268391' ).
+    assert_integer( iv_sql      = 'SELECT unixepoch(''1970-01-01 00:00:00'')'
+                    iv_expected = 0 ).
+    assert_integer( iv_sql      = 'SELECT unixepoch(''1969-12-31 23:59:59'')'
+                    iv_expected = -1 ).
+    assert_real( iv_sql      = 'SELECT unixepoch(''2024-02-29 12:34:56.789'', ''subsec'')'
+                 iv_expected = '1709210096.789' ).
+    assert_text( iv_sql      = 'SELECT datetime(1700000000, ''unixepoch'')'
+                 iv_expected = '2023-11-14 22:13:20' ).
+    assert_text( iv_sql      = 'SELECT datetime(''1700000000'', ''auto'')'
+                 iv_expected = '2023-11-14 22:13:20' ).
+    assert_text( iv_sql      = 'SELECT date(0)'
+                 iv_expected = '-4713-11-24' ).
+    assert_null( 'SELECT date(5373484.5)' ).
+  ENDMETHOD.
+
+  METHOD date_time_modifiers.
+    assert_text( iv_sql      = 'SELECT date(''2024-02-29'', ''+1 day'')'
+                 iv_expected = '2024-03-01' ).
+    assert_text( iv_sql      = 'SELECT date(''2024-02-29'', ''-1 day'')'
+                 iv_expected = '2024-02-28' ).
+    assert_text( iv_sql      = 'SELECT date(''2024-02-29'', ''+1.5 days'')'
+                 iv_expected = '2024-03-01' ).
+    assert_text( iv_sql      = 'SELECT datetime(''2024-02-29 12:00:00'', ''+1.5 hours'')'
+                 iv_expected = '2024-02-29 13:30:00' ).
+    assert_text( iv_sql      = 'SELECT datetime(''2024-02-29 12:00:00'', ''+90 minutes'')'
+                 iv_expected = '2024-02-29 13:30:00' ).
+    assert_text( iv_sql      = 'SELECT datetime(''2024-02-29 12:00:00'', ''+30 seconds'')'
+                 iv_expected = '2024-02-29 12:00:30' ).
+    assert_text( iv_sql      = 'SELECT date(''2024-01-31'', ''+1 month'')'
+                 iv_expected = '2024-03-02' ).
+    assert_text( iv_sql      = 'SELECT date(''2024-02-29'', ''+1 month'')'
+                 iv_expected = '2024-03-29' ).
+    assert_text( iv_sql      = 'SELECT date(''2024-01-31'', ''+1.5 months'')'
+                 iv_expected = '2024-03-17' ).
+    assert_text( iv_sql      = 'SELECT date(''2024-02-29'', ''+1 year'')'
+                 iv_expected = '2025-03-01' ).
+    assert_text( iv_sql      = 'SELECT date(''2024-02-29'', ''start of month'')'
+                 iv_expected = '2024-02-01' ).
+    assert_text( iv_sql      = 'SELECT date(''2024-02-29'', ''start of year'')'
+                 iv_expected = '2024-01-01' ).
+    assert_text( iv_sql      = 'SELECT date(''2024-02-29'', ''weekday 0'')'
+                 iv_expected = '2024-03-03' ).
+    assert_text( iv_sql      = 'SELECT date(''2024-02-29'', ''weekday 1'')'
+                 iv_expected = '2024-03-04' ).
+    assert_text( iv_sql      = 'SELECT date(''2024-02-29'', ''weekday -1'')'
+                 iv_expected = '2024-02-26' ).
+    assert_text( iv_sql      = 'SELECT date(''2024-02-29'', ''weekday 5'')'
+                 iv_expected = '2024-03-01' ).
+    assert_text( iv_sql      = 'SELECT date(''2024-02-29'', ''+1 day'', ''+1 day'')'
+                 iv_expected = '2024-03-02' ).
+    assert_text( iv_sql      = 'SELECT date(''2024-02-29'', ''+1 month'', ''start of month'')'
+                 iv_expected = '2024-03-01' ).
+    assert_text( iv_sql      = 'SELECT datetime(''2024-02-29 12:34:56.789'', ''subsec'', ''+1 second'')'
+                 iv_expected = '2024-02-29 12:34:57.789' ).
+  ENDMETHOD.
+
+  METHOD date_time_formatting.
+    assert_text( iv_sql      = 'SELECT strftime(''%Y-%m-%d %H:%M:%f'', ''2024-02-29 12:34:56.789'')'
+                 iv_expected = '2024-02-29 12:34:56.789' ).
+    assert_text( iv_sql      = 'SELECT strftime(''%J'', ''2024-02-29 12:34:56.789'')'
+                 iv_expected = '2460370.024268391' ).
+    assert_text( iv_sql      = 'SELECT strftime(''%s'', ''1969-12-31 23:59:59.999'')'
+                 iv_expected = '-1' ).
+    assert_text( iv_sql      = 'SELECT strftime(''%s'', ''2024-02-29 12:34:56.789'', ''subsec'')'
+                 iv_expected = '1709210096.789' ).
+    assert_text( iv_sql      = 'SELECT strftime(''%d %e %j %u %w %U %W %V %G %g'', ''2023-01-01 00:00:00'')'
+                 iv_expected = '01  1 001 7 0 01 00 52 2022 22' ).
+    assert_text( iv_sql      = 'SELECT strftime(''%d %e %j %u %w %U %W %V %G %g'', ''2024-02-29 00:00:00'')'
+                 iv_expected = '29 29 060 4 4 08 09 09 2024 24' ).
+    assert_text( iv_sql      = 'SELECT strftime(''%I %l %p %P %R %T'', ''2024-02-29 13:05:06'')'
+                 iv_expected = '01  1 PM pm 13:05 13:05:06' ).
+    assert_text( iv_sql      = 'SELECT strftime(''%% %F'', ''2024-02-29 00:05:06'')'
+                 iv_expected = '% 2024-02-29' ).
+  ENDMETHOD.
+
+  METHOD date_time_errors.
+    assert_null( 'SELECT date(''2024-02-29'', ''bad'')' ).
+    assert_null( 'SELECT date(''2024-02-29'', ''unixepoch'')' ).
+    assert_null( 'SELECT strftime(''%c'', ''2024-02-29'')' ).
+    assert_null( 'SELECT strftime(''%Q'', ''2024-02-29'')' ).
+    assert_null( 'SELECT strftime(''%'', ''2024-02-29'')' ).
+    assert_null( 'SELECT strftime(NULL, ''2024-02-29'')' ).
+    assert_null( 'SELECT strftime(''%Y'', NULL)' ).
+    assert_null( 'SELECT date(NULL)' ).
   ENDMETHOD.
 
   METHOD assert_integer.

@@ -98,6 +98,37 @@ CLASS zcl_sqlite_expr_eval DEFINITION
 
     TYPES ty_values TYPE STANDARD TABLE OF REF TO zcl_sqlite_value WITH DEFAULT KEY.
 
+    TYPES: BEGIN OF ty_datetime,
+             ijd         TYPE int8,
+             valid_ijd   TYPE abap_bool,
+             raw_seconds TYPE f,
+             is_raw      TYPE abap_bool,
+             use_subsec  TYPE abap_bool,
+             ok          TYPE abap_bool,
+           END OF ty_datetime.
+
+    TYPES: BEGIN OF ty_date_parts,
+             year        TYPE i,
+             month       TYPE i,
+             day         TYPE i,
+             hour        TYPE i,
+             minute      TYPE i,
+             second      TYPE i,
+             millisecond TYPE i,
+           END OF ty_date_parts.
+
+    TYPES: BEGIN OF ty_digit_parse,
+             value       TYPE i,
+             ok          TYPE abap_bool,
+             next_offset TYPE i,
+           END OF ty_digit_parse.
+
+    TYPES: BEGIN OF ty_timezone_parse,
+             ok          TYPE abap_bool,
+             tz          TYPE i,
+             next_offset TYPE i,
+           END OF ty_timezone_parse.
+
     CLASS-DATA mo_subquery_runner TYPE REF TO zif_sqlite_subquery_runner.
 
     CLASS-METHODS evaluate_subquery
@@ -143,7 +174,20 @@ CLASS zcl_sqlite_expr_eval DEFINITION
     CONSTANTS c_max_real TYPE f VALUE '1.7976931348623157E+308'.
     CONSTANTS c_ten_pow_14 TYPE f VALUE '1.0E+14'.
     CONSTANTS c_half TYPE f VALUE '0.5'.
+    CONSTANTS c_ms_per_day TYPE f VALUE '86400000.0'.
+    CONSTANTS c_ms_per_second TYPE f VALUE '1000.0'.
+    CONSTANTS c_max_raw_jd TYPE f VALUE '5373484.5'.
+    CONSTANTS c_subsec_limit TYPE f VALUE '0.999'.
+    CONSTANTS c_gregorian_offset TYPE f VALUE '32044.75'.
+    CONSTANTS c_gregorian_cycle TYPE f VALUE '36524.25'.
+    CONSTANTS c_julian_epoch_offset TYPE f VALUE '122.1'.
+    CONSTANTS c_julian_year TYPE f VALUE '365.25'.
+    CONSTANTS c_julian_month TYPE f VALUE '30.6001'.
     CONSTANTS c_scaled_limit TYPE int8 VALUE 1000000000000000.
+    CONSTANTS c_scaled_limit_16 TYPE int8 VALUE 10000000000000000.
+    CONSTANTS c_max_ijd TYPE int8 VALUE 464269060799999.
+    CONSTANTS c_unix_epoch_ijd TYPE int8 VALUE 210866760000000.
+    CONSTANTS c_unix_epoch_ijd_f TYPE f VALUE '210866760000000.0'.
     CONSTANTS c_truth_null TYPE i VALUE -1.
     CONSTANTS c_truth_false TYPE i VALUE 0.
     CONSTANTS c_truth_true TYPE i VALUE 1.
@@ -293,6 +337,146 @@ CLASS zcl_sqlite_expr_eval DEFINITION
     CLASS-METHODS function_random
       RETURNING VALUE(ro_value) TYPE REF TO zcl_sqlite_value
       RAISING   zcx_sqlite_error.
+
+    CLASS-METHODS evaluate_datetime_function
+      IMPORTING it_values       TYPE ty_values
+                iv_kind         TYPE string
+      RETURNING VALUE(ro_value) TYPE REF TO zcl_sqlite_value
+      RAISING   zcx_sqlite_error.
+
+    CLASS-METHODS evaluate_strftime
+      IMPORTING it_values       TYPE ty_values
+      RETURNING VALUE(ro_value) TYPE REF TO zcl_sqlite_value
+      RAISING   zcx_sqlite_error.
+
+    CLASS-METHODS parse_datetime_value
+      IMPORTING io_value           TYPE REF TO zcl_sqlite_value
+      RETURNING VALUE(rs_datetime) TYPE ty_datetime.
+
+    CLASS-METHODS parse_date_or_time
+      IMPORTING iv_text            TYPE string
+      RETURNING VALUE(rs_datetime) TYPE ty_datetime.
+
+    CLASS-METHODS parse_date_text
+      IMPORTING iv_text            TYPE string
+                iv_offset          TYPE i
+      RETURNING VALUE(rs_datetime) TYPE ty_datetime.
+
+    CLASS-METHODS parse_time_text
+      IMPORTING iv_text            TYPE string
+                iv_offset          TYPE i
+                iv_has_date        TYPE abap_bool
+                iv_year            TYPE i DEFAULT 2000
+                iv_month           TYPE i DEFAULT 1
+                iv_day             TYPE i DEFAULT 1
+      RETURNING VALUE(rs_datetime) TYPE ty_datetime.
+
+    CLASS-METHODS parse_timezone
+      IMPORTING iv_text         TYPE string
+                iv_offset       TYPE i
+      RETURNING VALUE(rs_parse) TYPE ty_timezone_parse.
+
+    CLASS-METHODS apply_modifier
+      IMPORTING iv_modifier        TYPE string
+                iv_index           TYPE i
+                is_datetime        TYPE ty_datetime
+      RETURNING VALUE(rs_datetime) TYPE ty_datetime.
+
+    CLASS-METHODS apply_calendar_modifier
+      IMPORTING iv_modifier        TYPE string
+                is_datetime        TYPE ty_datetime
+      RETURNING VALUE(rs_datetime) TYPE ty_datetime.
+
+    CLASS-METHODS apply_unit_modifier
+      IMPORTING iv_modifier        TYPE string
+                is_datetime        TYPE ty_datetime
+      RETURNING VALUE(rs_datetime) TYPE ty_datetime.
+
+    CLASS-METHODS parse_digits
+      IMPORTING iv_text         TYPE string
+                iv_offset       TYPE i
+                iv_count        TYPE i
+                iv_min          TYPE i
+                iv_max          TYPE i
+      RETURNING VALUE(rs_parse) TYPE ty_digit_parse.
+
+    CLASS-METHODS text_char
+      IMPORTING iv_text        TYPE string
+                iv_offset      TYPE i
+      RETURNING VALUE(rv_char) TYPE string.
+
+    CLASS-METHODS is_digit_char
+      IMPORTING iv_char         TYPE string
+      RETURNING VALUE(rv_digit) TYPE abap_bool.
+
+    CLASS-METHODS make_ijd
+      IMPORTING iv_year       TYPE i
+                iv_month      TYPE i
+                iv_day        TYPE i
+                iv_hour       TYPE i
+                iv_minute     TYPE i
+                iv_second     TYPE f
+                iv_tz         TYPE i DEFAULT 0
+      RETURNING VALUE(rv_ijd) TYPE int8.
+
+    CLASS-METHODS parts_from_ijd
+      IMPORTING iv_ijd          TYPE int8
+      RETURNING VALUE(rs_parts) TYPE ty_date_parts.
+
+    CLASS-METHODS days_of_month
+      IMPORTING iv_year        TYPE i
+                iv_month       TYPE i
+      RETURNING VALUE(rv_days) TYPE i.
+
+    CLASS-METHODS valid_ijd
+      IMPORTING iv_ijd          TYPE int8
+      RETURNING VALUE(rv_valid) TYPE abap_bool.
+
+    CLASS-METHODS days_after_jan01
+      IMPORTING iv_ijd         TYPE int8
+      RETURNING VALUE(rv_days) TYPE i.
+
+    CLASS-METHODS days_after_monday
+      IMPORTING iv_ijd         TYPE int8
+      RETURNING VALUE(rv_days) TYPE i.
+
+    CLASS-METHODS days_after_sunday
+      IMPORTING iv_ijd         TYPE int8
+      RETURNING VALUE(rv_days) TYPE i.
+
+    CLASS-METHODS current_datetime
+      RETURNING VALUE(rs_datetime) TYPE ty_datetime.
+
+    CLASS-METHODS format_date_value
+      IMPORTING is_datetime    TYPE ty_datetime
+      RETURNING VALUE(rv_text) TYPE string.
+
+    CLASS-METHODS format_time_value
+      IMPORTING is_datetime    TYPE ty_datetime
+      RETURNING VALUE(rv_text) TYPE string.
+
+    CLASS-METHODS format_datetime_value
+      IMPORTING is_datetime    TYPE ty_datetime
+      RETURNING VALUE(rv_text) TYPE string.
+
+    CLASS-METHODS format_strftime
+      IMPORTING iv_format       TYPE string
+                is_datetime     TYPE ty_datetime
+      RETURNING VALUE(ro_value) TYPE REF TO zcl_sqlite_value.
+
+    CLASS-METHODS format_year_text
+      IMPORTING iv_year        TYPE i
+      RETURNING VALUE(rv_text) TYPE string.
+
+    CLASS-METHODS pad_integer
+      IMPORTING iv_value       TYPE i
+                iv_width       TYPE i
+                iv_pad         TYPE string DEFAULT '0'
+      RETURNING VALUE(rv_text) TYPE string.
+
+    CLASS-METHODS format_unix_subsec
+      IMPORTING iv_milliseconds TYPE int8
+      RETURNING VALUE(rv_text)  TYPE string.
 
     CLASS-METHODS evaluate_like
       IMPORTING io_like         TYPE REF TO zcl_sqlite_ast_like
@@ -573,6 +757,11 @@ CLASS zcl_sqlite_expr_eval DEFINITION
 
     CLASS-METHODS real_to_text
       IMPORTING iv_value       TYPE f
+      RETURNING VALUE(rv_text) TYPE string.
+
+    CLASS-METHODS real_to_text_precision
+      IMPORTING iv_value       TYPE f
+                iv_digits      TYPE i
       RETURNING VALUE(rv_text) TYPE string.
 
     CLASS-METHODS strip_trailing_zeros
@@ -1830,6 +2019,24 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
                        iv_min   = 0
                        iv_max   = 0 ).
         ro_value = function_random( ).
+      WHEN 'DATE' OR 'TIME' OR 'DATETIME' OR 'JULIANDAY' OR 'UNIXEPOCH'.
+        require_arity( iv_name  = lv_display
+                       iv_count = lv_count
+                       iv_min   = 0
+                       iv_max   = -1 ).
+        lt_values = evaluate_arguments( io_function = io_function
+                                        io_context  = io_context ).
+        ro_value = evaluate_datetime_function(
+          it_values = lt_values
+          iv_kind   = to_lower( lv_name ) ).
+      WHEN 'STRFTIME'.
+        require_arity( iv_name  = lv_display
+                       iv_count = lv_count
+                       iv_min   = 0
+                       iv_max   = -1 ).
+        lt_values = evaluate_arguments( io_function = io_function
+                                        io_context  = io_context ).
+        ro_value = evaluate_strftime( lt_values ).
       WHEN OTHERS.
         raise_error( |function { lv_display } is not supported yet| ).
     ENDCASE.
@@ -2264,6 +2471,1316 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
     ENDTRY.
 
     ro_value = zcl_sqlite_value=>integer( lv_value ).
+  ENDMETHOD.
+
+  METHOD evaluate_datetime_function.
+    DATA ls_datetime TYPE ty_datetime.
+    DATA lo_value    TYPE REF TO zcl_sqlite_value.
+    DATA lv_text     TYPE string.
+    DATA lv_index    TYPE i.
+    DATA lv_ijd_f    TYPE f.
+
+    IF lines( it_values ) = 0.
+      ls_datetime = current_datetime( ).
+    ELSE.
+      ls_datetime = parse_datetime_value( it_values[ 1 ] ).
+    ENDIF.
+
+    IF ls_datetime-valid_ijd = abap_false
+        AND ls_datetime-is_raw = abap_false.
+      ro_value = zcl_sqlite_value=>null( ).
+      RETURN.
+    ENDIF.
+
+    LOOP AT it_values INTO lo_value FROM 2.
+      lv_index = sy-tabix - 1.
+      IF lo_value->is_null( ) = abap_true.
+        ro_value = zcl_sqlite_value=>null( ).
+        RETURN.
+      ENDIF.
+      lv_text = cast_to_text( lo_value )->as_text( ).
+      ls_datetime = apply_modifier(
+        iv_modifier = lv_text
+        iv_index    = lv_index
+        is_datetime = ls_datetime ).
+      IF ls_datetime-ok = abap_false.
+        ro_value = zcl_sqlite_value=>null( ).
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+
+    IF ls_datetime-valid_ijd = abap_false
+        OR valid_ijd( ls_datetime-ijd ) = abap_false.
+      ro_value = zcl_sqlite_value=>null( ).
+      RETURN.
+    ENDIF.
+
+    lv_ijd_f = ls_datetime-ijd.
+    CASE iv_kind.
+      WHEN 'date'.
+        ro_value = zcl_sqlite_value=>text( format_date_value( ls_datetime ) ).
+      WHEN 'time'.
+        ro_value = zcl_sqlite_value=>text( format_time_value( ls_datetime ) ).
+      WHEN 'datetime'.
+        ro_value = zcl_sqlite_value=>text( format_datetime_value( ls_datetime ) ).
+      WHEN 'julianday'.
+        ro_value = zcl_sqlite_value=>real( lv_ijd_f / c_ms_per_day ).
+      WHEN 'unixepoch'.
+        IF ls_datetime-use_subsec = abap_true.
+          ro_value = zcl_sqlite_value=>real( ( lv_ijd_f - c_unix_epoch_ijd_f ) / c_ms_per_second ).
+        ELSE.
+          ro_value = zcl_sqlite_value=>integer( ls_datetime-ijd DIV 1000 - 210866760000 ).
+        ENDIF.
+      WHEN OTHERS.
+        ro_value = zcl_sqlite_value=>null( ).
+    ENDCASE.
+  ENDMETHOD.
+
+  METHOD evaluate_strftime.
+    DATA ls_datetime TYPE ty_datetime.
+    DATA lo_value    TYPE REF TO zcl_sqlite_value.
+    DATA lv_format   TYPE string.
+    DATA lv_text     TYPE string.
+    DATA lv_index    TYPE i.
+
+    IF lines( it_values ) = 0.
+      ro_value = zcl_sqlite_value=>null( ).
+      RETURN.
+    ENDIF.
+    IF it_values[ 1 ]->is_null( ) = abap_true.
+      ro_value = zcl_sqlite_value=>null( ).
+      RETURN.
+    ENDIF.
+    lv_format = cast_to_text( it_values[ 1 ] )->as_text( ).
+
+    IF lines( it_values ) = 1.
+      ls_datetime = current_datetime( ).
+    ELSE.
+      ls_datetime = parse_datetime_value( it_values[ 2 ] ).
+    ENDIF.
+    IF ls_datetime-valid_ijd = abap_false
+        AND ls_datetime-is_raw = abap_false.
+      ro_value = zcl_sqlite_value=>null( ).
+      RETURN.
+    ENDIF.
+
+    LOOP AT it_values INTO lo_value FROM 3.
+      lv_index = sy-tabix.
+      IF lo_value->is_null( ) = abap_true.
+        ro_value = zcl_sqlite_value=>null( ).
+        RETURN.
+      ENDIF.
+      lv_text = cast_to_text( lo_value )->as_text( ).
+      ls_datetime = apply_modifier(
+        iv_modifier = lv_text
+        iv_index    = lv_index - 1
+        is_datetime = ls_datetime ).
+      IF ls_datetime-ok = abap_false.
+        ro_value = zcl_sqlite_value=>null( ).
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+
+    IF ls_datetime-valid_ijd = abap_false
+        OR valid_ijd( ls_datetime-ijd ) = abap_false.
+      ro_value = zcl_sqlite_value=>null( ).
+      RETURN.
+    ENDIF.
+
+    ro_value = format_strftime(
+      iv_format   = lv_format
+      is_datetime = ls_datetime ).
+  ENDMETHOD.
+
+  METHOD parse_datetime_value.
+    DATA lv_text TYPE string.
+    DATA lv_real TYPE f.
+    DATA lv_ms   TYPE f.
+
+    CASE io_value->value_type( ).
+      WHEN zcl_sqlite_value=>c_null.
+        RETURN.
+      WHEN zcl_sqlite_value=>c_integer OR zcl_sqlite_value=>c_real.
+        lv_real = real_of( io_value ).
+        rs_datetime-is_raw = abap_true.
+        rs_datetime-raw_seconds = lv_real.
+        IF lv_real >= 0 AND lv_real < c_max_raw_jd.
+          lv_ms = lv_real * c_ms_per_day + c_half.
+          rs_datetime-ijd = truncate_real( lv_ms ).
+          rs_datetime-valid_ijd = valid_ijd( rs_datetime-ijd ).
+        ENDIF.
+      WHEN zcl_sqlite_value=>c_text.
+        lv_text = io_value->as_text( ).
+        rs_datetime = parse_date_or_time( lv_text ).
+      WHEN OTHERS.
+        RETURN.
+    ENDCASE.
+  ENDMETHOD.
+
+  METHOD parse_date_or_time.
+    DATA lv_lower TYPE string.
+    DATA lv_real  TYPE f.
+    DATA lv_ms    TYPE f.
+
+    rs_datetime = parse_date_text(
+      iv_text   = iv_text
+      iv_offset = 1 ).
+    IF rs_datetime-ok = abap_true.
+      RETURN.
+    ENDIF.
+    CLEAR rs_datetime.
+    rs_datetime = parse_time_text(
+      iv_text     = iv_text
+      iv_offset   = 1
+      iv_has_date = abap_false ).
+    IF rs_datetime-ok = abap_true.
+      RETURN.
+    ENDIF.
+    CLEAR rs_datetime.
+
+    lv_lower = to_lower( iv_text ).
+    CASE lv_lower.
+      WHEN 'now'.
+        rs_datetime = current_datetime( ).
+        RETURN.
+      WHEN 'subsec' OR 'subsecond'.
+        IF is_full_numeric_text( iv_text ) = abap_false.
+          rs_datetime = current_datetime( ).
+          rs_datetime-use_subsec = abap_true.
+          RETURN.
+        ENDIF.
+    ENDCASE.
+
+    IF is_full_numeric_text( iv_text ) = abap_true.
+      lv_real = real_from_text( iv_text ).
+      rs_datetime-is_raw = abap_true.
+      rs_datetime-raw_seconds = lv_real.
+      IF lv_real >= 0 AND lv_real < c_max_raw_jd.
+        lv_ms = lv_real * c_ms_per_day + c_half.
+        rs_datetime-ijd = truncate_real( lv_ms ).
+        rs_datetime-valid_ijd = valid_ijd( rs_datetime-ijd ).
+      ENDIF.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD parse_date_text.
+    DATA cs_datetime TYPE ty_datetime.
+    DATA lv_pos      TYPE i.
+    DATA lv_length   TYPE i.
+    DATA lv_negative TYPE abap_bool.
+    DATA lv_year     TYPE i.
+    DATA lv_month    TYPE i.
+    DATA lv_day      TYPE i.
+    DATA lv_char     TYPE string.
+    DATA ls_parse    TYPE ty_digit_parse.
+
+    cs_datetime-ok = abap_false.
+    lv_length = strlen( iv_text ).
+    lv_pos = iv_offset.
+    IF text_char( iv_text   = iv_text
+                  iv_offset = lv_pos ) = '-'.
+      lv_negative = abap_true.
+      lv_pos = lv_pos + 1.
+    ENDIF.
+
+    ls_parse = parse_digits(
+      iv_text   = iv_text
+      iv_offset = lv_pos
+      iv_count  = 4
+      iv_min    = 0
+      iv_max    = 9999 ).
+    IF ls_parse-ok = abap_false.
+      RETURN.
+    ENDIF.
+    lv_year = ls_parse-value.
+    IF lv_negative = abap_true.
+      lv_year = 0 - lv_year.
+    ENDIF.
+    lv_pos = ls_parse-next_offset.
+    IF text_char( iv_text   = iv_text
+                  iv_offset = lv_pos ) <> '-'.
+      RETURN.
+    ENDIF.
+    lv_pos = lv_pos + 1.
+
+    ls_parse = parse_digits(
+      iv_text   = iv_text
+      iv_offset = lv_pos
+      iv_count  = 2
+      iv_min    = 1
+      iv_max    = 12 ).
+    IF ls_parse-ok = abap_false.
+      RETURN.
+    ENDIF.
+    lv_month = ls_parse-value.
+    lv_pos = ls_parse-next_offset.
+    IF text_char( iv_text   = iv_text
+                  iv_offset = lv_pos ) <> '-'.
+      RETURN.
+    ENDIF.
+    lv_pos = lv_pos + 1.
+
+    ls_parse = parse_digits(
+      iv_text   = iv_text
+      iv_offset = lv_pos
+      iv_count  = 2
+      iv_min    = 1
+      iv_max    = 31 ).
+    IF ls_parse-ok = abap_false.
+      RETURN.
+    ENDIF.
+    lv_day = ls_parse-value.
+    lv_pos = ls_parse-next_offset.
+
+    WHILE lv_pos <= lv_length.
+      lv_char = text_char( iv_text   = iv_text
+                           iv_offset = lv_pos ).
+      IF is_space_char( lv_char ) = abap_true OR lv_char = 'T'.
+        lv_pos = lv_pos + 1.
+      ELSE.
+        EXIT.
+      ENDIF.
+    ENDWHILE.
+
+    IF lv_pos > lv_length.
+      cs_datetime-ijd = make_ijd(
+        iv_year   = lv_year
+        iv_month  = lv_month
+        iv_day    = lv_day
+        iv_hour   = 0
+        iv_minute = 0
+        iv_second = 0 ).
+      cs_datetime-valid_ijd = valid_ijd( cs_datetime-ijd ).
+      cs_datetime-is_raw = abap_false.
+      cs_datetime-ok = cs_datetime-valid_ijd.
+      rs_datetime = cs_datetime.
+      RETURN.
+    ENDIF.
+
+    rs_datetime = parse_time_text(
+      iv_text     = iv_text
+      iv_offset   = lv_pos
+      iv_has_date = abap_true
+      iv_year     = lv_year
+      iv_month    = lv_month
+      iv_day      = lv_day ).
+  ENDMETHOD.
+
+  METHOD parse_time_text.
+    DATA cs_datetime TYPE ty_datetime.
+    DATA lv_pos      TYPE i.
+    DATA lv_length   TYPE i.
+    DATA lv_hour     TYPE i.
+    DATA lv_minute   TYPE i.
+    DATA lv_second   TYPE i.
+    DATA lv_fraction TYPE f.
+    DATA lv_scale    TYPE f.
+    DATA lv_digit    TYPE i.
+    DATA lv_char     TYPE string.
+    DATA lv_tz       TYPE i.
+    DATA lv_year     TYPE i.
+    DATA lv_month    TYPE i.
+    DATA lv_day      TYPE i.
+    DATA ls_parse    TYPE ty_digit_parse.
+    DATA ls_tz       TYPE ty_timezone_parse.
+
+    cs_datetime-ok = abap_false.
+    lv_length = strlen( iv_text ).
+    lv_pos = iv_offset.
+    ls_parse = parse_digits(
+      iv_text   = iv_text
+      iv_offset = lv_pos
+      iv_count  = 2
+      iv_min    = 0
+      iv_max    = 24 ).
+    IF ls_parse-ok = abap_false.
+      RETURN.
+    ENDIF.
+    lv_hour = ls_parse-value.
+    lv_pos = ls_parse-next_offset.
+    IF text_char( iv_text   = iv_text
+                  iv_offset = lv_pos ) <> ':'.
+      RETURN.
+    ENDIF.
+    lv_pos = lv_pos + 1.
+
+    ls_parse = parse_digits(
+      iv_text   = iv_text
+      iv_offset = lv_pos
+      iv_count  = 2
+      iv_min    = 0
+      iv_max    = 59 ).
+    IF ls_parse-ok = abap_false.
+      RETURN.
+    ENDIF.
+    lv_minute = ls_parse-value.
+    lv_pos = ls_parse-next_offset.
+
+    IF text_char( iv_text   = iv_text
+                  iv_offset = lv_pos ) = ':'.
+      lv_pos = lv_pos + 1.
+      ls_parse = parse_digits(
+        iv_text   = iv_text
+        iv_offset = lv_pos
+        iv_count  = 2
+        iv_min    = 0
+        iv_max    = 59 ).
+      IF ls_parse-ok = abap_false.
+        RETURN.
+      ENDIF.
+      lv_second = ls_parse-value.
+      lv_pos = ls_parse-next_offset.
+
+      IF text_char( iv_text   = iv_text
+                    iv_offset = lv_pos ) = '.'
+          AND is_digit_char( text_char(
+            iv_text   = iv_text
+            iv_offset = lv_pos + 1 ) ) = abap_true.
+        lv_pos = lv_pos + 1.
+        lv_scale = 1.
+        WHILE lv_pos <= lv_length.
+          lv_char = text_char( iv_text   = iv_text
+                               iv_offset = lv_pos ).
+          IF is_digit_char( lv_char ) = abap_false.
+            EXIT.
+          ENDIF.
+          lv_digit = lv_char.
+          lv_fraction = lv_fraction * 10 + lv_digit.
+          lv_scale = lv_scale * 10.
+          lv_pos = lv_pos + 1.
+        ENDWHILE.
+        IF lv_scale > 0.
+          lv_fraction = lv_fraction / lv_scale.
+        ENDIF.
+        IF lv_fraction > c_subsec_limit.
+          lv_fraction = c_subsec_limit.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+
+    IF lv_hour = 24
+        AND ( lv_minute <> 0 OR lv_second <> 0 OR lv_fraction <> 0 ).
+      RETURN.
+    ENDIF.
+
+    ls_tz = parse_timezone(
+      iv_text   = iv_text
+      iv_offset = lv_pos ).
+    IF ls_tz-ok = abap_false.
+      RETURN.
+    ENDIF.
+    lv_tz = ls_tz-tz.
+
+    IF iv_has_date = abap_true.
+      lv_year = iv_year.
+      lv_month = iv_month.
+      lv_day = iv_day.
+      IF lv_hour = 24.
+        lv_hour = 0.
+        lv_day = lv_day + 1.
+        IF lv_day > days_of_month(
+            iv_year  = lv_year
+            iv_month = lv_month ).
+          lv_day = 1.
+          lv_month = lv_month + 1.
+          IF lv_month > 12.
+            lv_month = 1.
+            lv_year = lv_year + 1.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+    ELSE.
+      lv_year = 2000.
+      lv_month = 1.
+      lv_day = 1.
+      IF lv_hour = 24.
+        lv_hour = 0.
+        lv_day = 2.
+      ENDIF.
+    ENDIF.
+
+    cs_datetime-ijd = make_ijd(
+      iv_year   = lv_year
+      iv_month  = lv_month
+      iv_day    = lv_day
+      iv_hour   = lv_hour
+      iv_minute = lv_minute
+      iv_second = lv_second + lv_fraction
+      iv_tz     = lv_tz ).
+    cs_datetime-valid_ijd = valid_ijd( cs_datetime-ijd ).
+    cs_datetime-is_raw = abap_false.
+    cs_datetime-ok = cs_datetime-valid_ijd.
+    rs_datetime = cs_datetime.
+  ENDMETHOD.
+
+  METHOD parse_timezone.
+    DATA lv_pos    TYPE i.
+    DATA lv_length TYPE i.
+    DATA lv_char   TYPE string.
+    DATA lv_sign   TYPE i.
+    DATA ls_parse  TYPE ty_digit_parse.
+
+    lv_pos = iv_offset.
+    lv_length = strlen( iv_text ).
+    WHILE lv_pos <= lv_length.
+      lv_char = text_char( iv_text   = iv_text
+                           iv_offset = lv_pos ).
+      IF is_space_char( lv_char ) = abap_false.
+        EXIT.
+      ENDIF.
+      lv_pos = lv_pos + 1.
+    ENDWHILE.
+
+    rs_parse-ok = abap_true.
+    rs_parse-next_offset = lv_pos.
+    IF lv_pos > lv_length.
+      RETURN.
+    ENDIF.
+
+    lv_char = text_char( iv_text   = iv_text
+                         iv_offset = lv_pos ).
+    CASE lv_char.
+      WHEN 'Z' OR 'z'.
+        lv_pos = lv_pos + 1.
+        WHILE lv_pos <= lv_length.
+          lv_char = text_char( iv_text   = iv_text
+                               iv_offset = lv_pos ).
+          IF is_space_char( lv_char ) = abap_false.
+            rs_parse-ok = abap_false.
+            RETURN.
+          ENDIF.
+          lv_pos = lv_pos + 1.
+        ENDWHILE.
+        rs_parse-next_offset = lv_pos.
+      WHEN '+' OR '-'.
+        IF lv_char = '-'.
+          lv_sign = -1.
+        ELSE.
+          lv_sign = 1.
+        ENDIF.
+        lv_pos = lv_pos + 1.
+        ls_parse = parse_digits(
+          iv_text   = iv_text
+          iv_offset = lv_pos
+          iv_count  = 2
+          iv_min    = 0
+          iv_max    = 14 ).
+        IF ls_parse-ok = abap_false.
+          rs_parse-ok = abap_false.
+          RETURN.
+        ENDIF.
+        rs_parse-tz = ls_parse-value * 60.
+        lv_pos = ls_parse-next_offset.
+        IF text_char( iv_text   = iv_text
+                      iv_offset = lv_pos ) <> ':'.
+          rs_parse-ok = abap_false.
+          RETURN.
+        ENDIF.
+        lv_pos = lv_pos + 1.
+        ls_parse = parse_digits(
+          iv_text   = iv_text
+          iv_offset = lv_pos
+          iv_count  = 2
+          iv_min    = 0
+          iv_max    = 59 ).
+        IF ls_parse-ok = abap_false.
+          rs_parse-ok = abap_false.
+          RETURN.
+        ENDIF.
+        rs_parse-tz = ( rs_parse-tz + ls_parse-value ) * lv_sign.
+        lv_pos = ls_parse-next_offset.
+        WHILE lv_pos <= lv_length.
+          lv_char = text_char( iv_text   = iv_text
+                               iv_offset = lv_pos ).
+          IF is_space_char( lv_char ) = abap_false.
+            rs_parse-ok = abap_false.
+            RETURN.
+          ENDIF.
+          lv_pos = lv_pos + 1.
+        ENDWHILE.
+        rs_parse-next_offset = lv_pos.
+      WHEN OTHERS.
+        rs_parse-ok = abap_false.
+    ENDCASE.
+  ENDMETHOD.
+
+  METHOD apply_modifier.
+    DATA lv_lower TYPE string.
+    DATA lv_char  TYPE string.
+
+    rs_datetime = is_datetime.
+    rs_datetime-ok = abap_false.
+    lv_lower = to_lower( iv_modifier ).
+
+    IF lv_lower = 'start of day'
+        OR lv_lower = 'start of month'
+        OR lv_lower = 'start of year'
+        OR ( strlen( lv_lower ) >= 8
+          AND substring( val = lv_lower
+                         len = 7 ) = 'weekday'
+          AND is_space_char( text_char( iv_text   = lv_lower
+                                        iv_offset = 8 ) ) = abap_true ).
+      rs_datetime = apply_calendar_modifier(
+        iv_modifier = lv_lower
+        is_datetime = rs_datetime ).
+      RETURN.
+    ENDIF.
+
+    lv_char = text_char( iv_text   = iv_modifier
+                         iv_offset = 1 ).
+    IF is_digit_char( lv_char ) = abap_true
+        OR lv_char = '+' OR lv_char = '-'.
+      rs_datetime = apply_unit_modifier(
+        iv_modifier = iv_modifier
+        is_datetime = rs_datetime ).
+      RETURN.
+    ENDIF.
+
+    IF lv_lower = 'auto'.
+      IF iv_index > 1.
+        RETURN.
+      ENDIF.
+      IF rs_datetime-is_raw = abap_false
+          OR rs_datetime-valid_ijd = abap_true.
+        rs_datetime-is_raw = abap_false.
+        rs_datetime-ok = abap_true.
+      ELSEIF rs_datetime-raw_seconds >= -210866760000
+          AND rs_datetime-raw_seconds <= 253402300799.
+        rs_datetime-ijd = truncate_real( rs_datetime-raw_seconds * 1000 + c_unix_epoch_ijd_f + c_half ).
+        rs_datetime-valid_ijd = valid_ijd( rs_datetime-ijd ).
+        rs_datetime-is_raw = abap_false.
+        rs_datetime-ok = rs_datetime-valid_ijd.
+      ELSE.
+        rs_datetime-valid_ijd = abap_false.
+        rs_datetime-ok = abap_true.
+      ENDIF.
+      RETURN.
+    ENDIF.
+
+    IF lv_lower = 'unixepoch'.
+      IF iv_index > 1 OR rs_datetime-is_raw = abap_false.
+        RETURN.
+      ENDIF.
+      IF rs_datetime-raw_seconds >= -210866760000
+          AND rs_datetime-raw_seconds <= 253402300799.
+        rs_datetime-ijd = truncate_real( rs_datetime-raw_seconds * 1000 + c_unix_epoch_ijd_f + c_half ).
+        rs_datetime-valid_ijd = valid_ijd( rs_datetime-ijd ).
+        rs_datetime-is_raw = abap_false.
+        rs_datetime-ok = rs_datetime-valid_ijd.
+      ENDIF.
+      RETURN.
+    ENDIF.
+
+    IF lv_lower = 'julianday'.
+      IF iv_index > 1.
+        RETURN.
+      ENDIF.
+      IF rs_datetime-is_raw = abap_true
+          AND rs_datetime-valid_ijd = abap_true.
+        rs_datetime-is_raw = abap_false.
+        rs_datetime-ok = abap_true.
+      ENDIF.
+      RETURN.
+    ENDIF.
+
+    IF lv_lower = 'utc' OR lv_lower = 'localtime'.
+      rs_datetime-ok = abap_true.
+      RETURN.
+    ENDIF.
+
+    IF lv_lower = 'subsec' OR lv_lower = 'subsecond'.
+      rs_datetime-use_subsec = abap_true.
+      rs_datetime-ok = abap_true.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD apply_calendar_modifier.
+    DATA lv_parts   TYPE ty_date_parts.
+    DATA lv_text    TYPE string.
+    DATA lv_real     TYPE f.
+    DATA lv_real_int TYPE f.
+    DATA lv_integer  TYPE i.
+    DATA lv_current  TYPE i.
+    DATA lv_target   TYPE i.
+
+    rs_datetime = is_datetime.
+    rs_datetime-ok = abap_false.
+
+    IF iv_modifier = 'start of day'
+        OR iv_modifier = 'start of month'
+        OR iv_modifier = 'start of year'.
+      IF rs_datetime-valid_ijd = abap_false.
+        RETURN.
+      ENDIF.
+      lv_parts = parts_from_ijd( rs_datetime-ijd ).
+      lv_parts-hour = 0.
+      lv_parts-minute = 0.
+      lv_parts-second = 0.
+      lv_parts-millisecond = 0.
+      IF iv_modifier = 'start of month' OR iv_modifier = 'start of year'.
+        lv_parts-day = 1.
+      ENDIF.
+      IF iv_modifier = 'start of year'.
+        lv_parts-month = 1.
+      ENDIF.
+      rs_datetime-ijd = make_ijd(
+        iv_year   = lv_parts-year
+        iv_month  = lv_parts-month
+        iv_day    = lv_parts-day
+        iv_hour   = 0
+        iv_minute = 0
+        iv_second = 0 ).
+      rs_datetime-valid_ijd = valid_ijd( rs_datetime-ijd ).
+      rs_datetime-ok = rs_datetime-valid_ijd.
+      RETURN.
+    ENDIF.
+
+    IF strlen( iv_modifier ) < 8
+        OR substring( val = iv_modifier
+                      len = 7 ) <> 'weekday'
+        OR is_space_char( text_char( iv_text   = iv_modifier
+                                     iv_offset = 8 ) ) = abap_false.
+      RETURN.
+    ENDIF.
+    lv_text = substring( val = iv_modifier
+                         off = 8 ).
+    IF is_full_numeric_text( lv_text ) = abap_false.
+      RETURN.
+    ENDIF.
+    lv_real = real_from_text( lv_text ).
+    IF lv_real < -6 OR lv_real > 6.
+      RETURN.
+    ENDIF.
+    lv_integer = truncate_real( lv_real ).
+    lv_real_int = lv_integer.
+    IF lv_real <> lv_real_int.
+      RETURN.
+    ENDIF.
+    IF rs_datetime-valid_ijd = abap_false.
+      RETURN.
+    ENDIF.
+    lv_current = days_after_sunday( rs_datetime-ijd ).
+    IF lv_integer >= 0.
+      lv_target = lv_integer.
+    ELSE.
+      lv_target = 0 - lv_integer.
+    ENDIF.
+    IF lv_current <> lv_target.
+      IF lv_current > lv_target.
+        lv_current = lv_current - 7.
+      ENDIF.
+      rs_datetime-ijd = rs_datetime-ijd
+        + ( lv_target - lv_current ) * 86400000.
+      IF lv_integer < 0.
+        rs_datetime-ijd = rs_datetime-ijd - 7 * 86400000.
+      ENDIF.
+    ENDIF.
+    rs_datetime-valid_ijd = valid_ijd( rs_datetime-ijd ).
+    rs_datetime-ok = rs_datetime-valid_ijd.
+  ENDMETHOD.
+
+  METHOD apply_unit_modifier.
+    DATA lv_real     TYPE f.
+    DATA lv_integer  TYPE i.
+    DATA lv_fraction TYPE f.
+    DATA lv_ms       TYPE f.
+    DATA lv_rounder  TYPE f.
+    DATA lv_position TYPE i.
+    DATA lv_length   TYPE i.
+    DATA lv_char     TYPE string.
+    DATA lv_unit     TYPE string.
+    DATA lv_number   TYPE string.
+    DATA lv_factor   TYPE f.
+    DATA lv_limit    TYPE f.
+    DATA lv_parts    TYPE ty_date_parts.
+
+    rs_datetime = is_datetime.
+    rs_datetime-ok = abap_false.
+
+    lv_length = strlen( iv_modifier ).
+    lv_position = 1.
+    WHILE lv_position <= lv_length.
+      lv_char = text_char( iv_text   = iv_modifier
+                           iv_offset = lv_position ).
+      IF is_space_char( lv_char ) = abap_true OR lv_char = ':'.
+        EXIT.
+      ENDIF.
+      lv_position = lv_position + 1.
+    ENDWHILE.
+    IF lv_position = 1 OR lv_position > lv_length.
+      RETURN.
+    ENDIF.
+    lv_number = substring( val = iv_modifier
+                           len = lv_position - 1 ).
+    IF is_full_numeric_text( lv_number ) = abap_false.
+      RETURN.
+    ENDIF.
+    lv_real = real_from_text( lv_number ).
+
+    WHILE lv_position <= lv_length.
+      lv_char = text_char( iv_text   = iv_modifier
+                           iv_offset = lv_position ).
+      IF is_space_char( lv_char ) = abap_false.
+        EXIT.
+      ENDIF.
+      lv_position = lv_position + 1.
+    ENDWHILE.
+    IF lv_position > lv_length.
+      RETURN.
+    ENDIF.
+    lv_unit = to_lower( substring( val = iv_modifier
+                                   off = lv_position - 1 ) ).
+
+    CASE lv_unit.
+      WHEN 'second' OR 'seconds'.
+        lv_factor = 1.
+        lv_limit = '4.6427E+14'.
+      WHEN 'minute' OR 'minutes'.
+        lv_factor = 60.
+        lv_limit = '7.7379E+12'.
+      WHEN 'hour' OR 'hours'.
+        lv_factor = 3600.
+        lv_limit = '1.2897E+11'.
+      WHEN 'day' OR 'days'.
+        lv_factor = 86400.
+        lv_limit = '5373485.0'.
+      WHEN 'month' OR 'months'.
+        lv_factor = 2592000.
+        lv_limit = '176546.0'.
+      WHEN 'year' OR 'years'.
+        lv_factor = 31536000.
+        lv_limit = '14713.0'.
+      WHEN OTHERS.
+        RETURN.
+    ENDCASE.
+    IF lv_real <= 0 - lv_limit OR lv_real >= lv_limit.
+      RETURN.
+    ENDIF.
+    IF rs_datetime-valid_ijd = abap_false.
+      RETURN.
+    ENDIF.
+
+    IF lv_unit = 'month' OR lv_unit = 'months'
+        OR lv_unit = 'year' OR lv_unit = 'years'.
+      lv_parts = parts_from_ijd( rs_datetime-ijd ).
+      lv_integer = truncate_real( lv_real ).
+      lv_fraction = lv_real - lv_integer.
+      IF lv_unit = 'month' OR lv_unit = 'months'.
+        lv_parts-month = lv_parts-month + lv_integer.
+        WHILE lv_parts-month > 12.
+          lv_parts-month = lv_parts-month - 12.
+          lv_parts-year = lv_parts-year + 1.
+        ENDWHILE.
+        WHILE lv_parts-month < 1.
+          lv_parts-month = lv_parts-month + 12.
+          lv_parts-year = lv_parts-year - 1.
+        ENDWHILE.
+      ELSE.
+        lv_parts-year = lv_parts-year + lv_integer.
+      ENDIF.
+      rs_datetime-ijd = make_ijd(
+        iv_year   = lv_parts-year
+        iv_month  = lv_parts-month
+        iv_day    = lv_parts-day
+        iv_hour   = lv_parts-hour
+        iv_minute = lv_parts-minute
+        iv_second = lv_parts-second
+          + lv_parts-millisecond / c_ms_per_second ).
+      lv_ms = lv_fraction * 1000 * lv_factor.
+    ELSE.
+      lv_ms = lv_real * 1000 * lv_factor.
+    ENDIF.
+
+    IF lv_ms < 0.
+      lv_rounder = 0 - c_half.
+    ELSE.
+      lv_rounder = c_half.
+    ENDIF.
+    rs_datetime-ijd = rs_datetime-ijd
+      + truncate_real( lv_ms + lv_rounder ).
+
+    rs_datetime-valid_ijd = valid_ijd( rs_datetime-ijd ).
+    rs_datetime-ok = rs_datetime-valid_ijd.
+  ENDMETHOD.
+
+
+  METHOD parse_digits.
+    DATA lv_pos   TYPE i.
+    DATA lv_char  TYPE string.
+    DATA lv_value TYPE i.
+
+    rs_parse-next_offset = iv_offset.
+    IF iv_offset < 1 OR iv_count < 1.
+      RETURN.
+    ENDIF.
+    IF iv_offset + iv_count - 1 > strlen( iv_text ).
+      RETURN.
+    ENDIF.
+
+    lv_pos = iv_offset.
+    DO iv_count TIMES.
+      lv_char = text_char( iv_text   = iv_text
+                           iv_offset = lv_pos ).
+      IF is_digit_char( lv_char ) = abap_false.
+        RETURN.
+      ENDIF.
+      lv_value = lv_value * 10 + lv_char.
+      lv_pos = lv_pos + 1.
+    ENDDO.
+
+    IF lv_value < iv_min OR lv_value > iv_max.
+      RETURN.
+    ENDIF.
+
+    rs_parse-value = lv_value.
+    rs_parse-ok = abap_true.
+    rs_parse-next_offset = lv_pos.
+  ENDMETHOD.
+
+  METHOD text_char.
+    IF iv_offset < 1 OR iv_offset > strlen( iv_text ).
+      RETURN.
+    ENDIF.
+    rv_char = substring(
+      val = iv_text
+      off = iv_offset - 1
+      len = 1 ).
+  ENDMETHOD.
+
+  METHOD is_digit_char.
+    rv_digit = boolc( iv_char >= '0' AND iv_char <= '9' ).
+  ENDMETHOD.
+
+  METHOD make_ijd.
+    DATA lv_year   TYPE i.
+    DATA lv_month  TYPE i.
+    DATA lv_day    TYPE i.
+    DATA lv_a      TYPE i.
+    DATA lv_b      TYPE i.
+    DATA lv_x1     TYPE i.
+    DATA lv_x2     TYPE i.
+    DATA lv_ms     TYPE f.
+
+    lv_year = iv_year.
+    lv_month = iv_month.
+    lv_day = iv_day.
+    IF lv_month <= 2.
+      lv_year = lv_year - 1.
+      lv_month = lv_month + 12.
+    ENDIF.
+    lv_a = ( lv_year + 4800 ) DIV 100.
+    lv_b = 38 - lv_a + ( lv_a DIV 4 ).
+    lv_x1 = ( 36525 * ( lv_year + 4716 ) ) DIV 100.
+    lv_x2 = ( 306001 * ( lv_month + 1 ) ) DIV 10000.
+
+    rv_ijd = ( lv_x1 + lv_x2 + lv_day + lv_b )
+      * 86400000 - 131716800000.
+    lv_ms = iv_second * 1000 + c_half.
+    rv_ijd = rv_ijd
+      + iv_hour * 3600000
+      + iv_minute * 60000
+      + truncate_real( lv_ms ).
+    rv_ijd = rv_ijd - iv_tz * 60000.
+  ENDMETHOD.
+
+  METHOD parts_from_ijd.
+    DATA lv_z      TYPE int8.
+    DATA lv_alpha  TYPE i.
+    DATA lv_a      TYPE int8.
+    DATA lv_b      TYPE int8.
+    DATA lv_c      TYPE int8.
+    DATA lv_d      TYPE int8.
+    DATA lv_e      TYPE int8.
+    DATA lv_x1     TYPE int8.
+    DATA lv_day_ms TYPE int8.
+    DATA lv_zf     TYPE f.
+    DATA lv_bf     TYPE f.
+    DATA lv_df     TYPE f.
+    DATA lv_ef     TYPE f.
+
+    lv_z = ( iv_ijd + 43200000 ) DIV 86400000.
+    lv_zf = lv_z.
+    lv_alpha = truncate_real( ( lv_zf + c_gregorian_offset ) / c_gregorian_cycle ) - 52.
+    lv_a = lv_z + 1 + lv_alpha
+      - ( ( lv_alpha + 100 ) DIV 4 ) + 25.
+    lv_b = lv_a + 1524.
+    lv_bf = lv_b.
+    lv_c = truncate_real( ( lv_bf - c_julian_epoch_offset ) / c_julian_year ).
+    lv_d = ( 36525 * ( lv_c MOD 32768 ) ) DIV 100.
+    lv_df = lv_d.
+    lv_e = truncate_real( ( lv_bf - lv_df ) / c_julian_month ).
+    lv_ef = lv_e.
+    lv_x1 = truncate_real( c_julian_month * lv_ef ).
+
+    rs_parts-day = lv_b - lv_d - lv_x1.
+    IF lv_e < 14.
+      rs_parts-month = lv_e - 1.
+    ELSE.
+      rs_parts-month = lv_e - 13.
+    ENDIF.
+    IF rs_parts-month > 2.
+      rs_parts-year = lv_c - 4716.
+    ELSE.
+      rs_parts-year = lv_c - 4715.
+    ENDIF.
+
+    lv_day_ms = ( iv_ijd + 43200000 ) MOD 86400000.
+    rs_parts-hour = lv_day_ms DIV 3600000.
+    rs_parts-minute = ( lv_day_ms MOD 3600000 ) DIV 60000.
+    rs_parts-second = ( lv_day_ms MOD 60000 ) DIV 1000.
+    rs_parts-millisecond = lv_day_ms MOD 1000.
+  ENDMETHOD.
+
+  METHOD days_of_month.
+    CASE iv_month.
+      WHEN 2.
+        IF iv_year MOD 4 = 0
+            AND ( iv_year MOD 100 <> 0 OR iv_year MOD 400 = 0 ).
+          rv_days = 29.
+        ELSE.
+          rv_days = 28.
+        ENDIF.
+      WHEN 4 OR 6 OR 9 OR 11.
+        rv_days = 30.
+      WHEN OTHERS.
+        rv_days = 31.
+    ENDCASE.
+  ENDMETHOD.
+
+  METHOD valid_ijd.
+    rv_valid = boolc( iv_ijd >= 0 AND iv_ijd <= c_max_ijd ).
+  ENDMETHOD.
+
+  METHOD days_after_jan01.
+    DATA lv_parts TYPE ty_date_parts.
+    DATA lv_jan01 TYPE int8.
+
+    lv_parts = parts_from_ijd( iv_ijd ).
+    lv_jan01 = make_ijd(
+      iv_year   = lv_parts-year
+      iv_month  = 1
+      iv_day    = 1
+      iv_hour   = 0
+      iv_minute = 0
+      iv_second = 0 ).
+    rv_days = ( iv_ijd - lv_jan01 ) DIV 86400000.
+  ENDMETHOD.
+
+  METHOD days_after_monday.
+    rv_days = ( iv_ijd + 43200000 ) DIV 86400000 MOD 7.
+  ENDMETHOD.
+
+  METHOD days_after_sunday.
+    rv_days = ( iv_ijd + 129600000 ) DIV 86400000 MOD 7.
+  ENDMETHOD.
+
+  METHOD current_datetime.
+    DATA lv_date TYPE string.
+    DATA lv_time TYPE string.
+
+    lv_date = sy-datum.
+    CONDENSE lv_date.
+    lv_time = sy-uzeit.
+    CONDENSE lv_time.
+
+    rs_datetime-ijd = make_ijd(
+      iv_year   = substring( val = lv_date
+                             len = 4 )
+      iv_month  = substring( val = lv_date
+                             off = 4
+                             len = 2 )
+      iv_day    = substring( val = lv_date
+                             off = 6
+                             len = 2 )
+      iv_hour   = substring( val = lv_time
+                             len = 2 )
+      iv_minute = substring( val = lv_time
+                             off = 2
+                             len = 2 )
+      iv_second = substring( val = lv_time
+                             off = 4
+                             len = 2 ) ).
+    rs_datetime-valid_ijd = valid_ijd( rs_datetime-ijd ).
+    rs_datetime-is_raw = abap_false.
+  ENDMETHOD.
+
+  METHOD format_date_value.
+    DATA lv_parts TYPE ty_date_parts.
+
+    lv_parts = parts_from_ijd( is_datetime-ijd ).
+    rv_text = format_year_text( lv_parts-year )
+      && '-' && pad_integer( iv_value  = lv_parts-month
+                              iv_width = 2 )
+      && '-' && pad_integer( iv_value  = lv_parts-day
+                              iv_width = 2 ).
+  ENDMETHOD.
+
+  METHOD format_time_value.
+    DATA lv_parts TYPE ty_date_parts.
+
+    lv_parts = parts_from_ijd( is_datetime-ijd ).
+    rv_text = pad_integer( iv_value = lv_parts-hour
+                           iv_width = 2 )
+      && ':' && pad_integer( iv_value  = lv_parts-minute
+                              iv_width = 2 )
+      && ':' && pad_integer( iv_value  = lv_parts-second
+                              iv_width = 2 ).
+    IF is_datetime-use_subsec = abap_true.
+      rv_text = rv_text && '.'
+        && pad_integer( iv_value = lv_parts-millisecond
+                        iv_width = 3 ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD format_datetime_value.
+    rv_text = |{ format_date_value( is_datetime ) } { format_time_value( is_datetime ) }|.
+  ENDMETHOD.
+
+  METHOD format_strftime.
+    DATA lv_result   TYPE string.
+    DATA lv_index    TYPE i.
+    DATA lv_length   TYPE i.
+    DATA lv_char     TYPE string.
+    DATA lv_next     TYPE string.
+    DATA lv_parts    TYPE ty_date_parts.
+    DATA lv_thursday TYPE int8.
+    DATA lv_iso      TYPE ty_date_parts.
+    DATA lv_days     TYPE int8.
+    DATA lv_year     TYPE i.
+    DATA lv_hour     TYPE i.
+    DATA lv_ijd_f    TYPE f.
+
+    lv_length = strlen( iv_format ).
+    lv_ijd_f = is_datetime-ijd.
+    lv_parts = parts_from_ijd( is_datetime-ijd ).
+    lv_index = 1.
+
+    WHILE lv_index <= lv_length.
+      lv_char = text_char( iv_text   = iv_format
+                           iv_offset = lv_index ).
+      IF lv_char <> '%'.
+        lv_result = lv_result && lv_char.
+        lv_index = lv_index + 1.
+        CONTINUE.
+      ENDIF.
+
+      lv_index = lv_index + 1.
+      lv_next = text_char( iv_text   = iv_format
+                           iv_offset = lv_index ).
+      IF lv_next IS INITIAL.
+        ro_value = zcl_sqlite_value=>null( ).
+        RETURN.
+      ENDIF.
+
+      CASE lv_next.
+        WHEN 'd'.
+          lv_result = lv_result
+            && pad_integer( iv_value = lv_parts-day
+                            iv_width = 2 ).
+        WHEN 'e'.
+          lv_result = lv_result
+            && pad_integer( iv_value = lv_parts-day
+                            iv_width = 2
+                            iv_pad   = ' ' ).
+        WHEN 'f'.
+          lv_result = lv_result
+            && pad_integer( iv_value = lv_parts-second
+                            iv_width = 2 )
+            && '.' && pad_integer( iv_value  = lv_parts-millisecond
+                                    iv_width = 3 ).
+        WHEN 'F'.
+          lv_result = lv_result
+            && format_year_text( lv_parts-year )
+            && '-' && pad_integer( iv_value  = lv_parts-month
+                                    iv_width = 2 )
+            && '-' && pad_integer( iv_value  = lv_parts-day
+                                    iv_width = 2 ).
+        WHEN 'G' OR 'g'.
+          lv_thursday = is_datetime-ijd
+            + ( 3 - days_after_monday( is_datetime-ijd ) ) * 86400000.
+          lv_iso = parts_from_ijd( lv_thursday ).
+          IF lv_next = 'g'.
+            lv_year = lv_iso-year.
+            IF lv_year < 0.
+              lv_year = 0 - lv_year.
+            ENDIF.
+            lv_result = lv_result
+              && pad_integer( iv_value = lv_year MOD 100
+                              iv_width = 2 ).
+          ELSE.
+            lv_result = lv_result
+              && format_year_text( lv_iso-year ).
+          ENDIF.
+        WHEN 'H' OR 'k'.
+          IF lv_next = 'H'.
+            lv_result = lv_result
+              && pad_integer( iv_value = lv_parts-hour
+                              iv_width = 2 ).
+          ELSE.
+            lv_result = lv_result
+              && pad_integer( iv_value = lv_parts-hour
+                              iv_width = 2
+                              iv_pad   = ' ' ).
+          ENDIF.
+        WHEN 'I' OR 'l'.
+          lv_hour = lv_parts-hour.
+          IF lv_hour > 12.
+            lv_hour = lv_hour - 12.
+          ENDIF.
+          IF lv_hour = 0.
+            lv_hour = 12.
+          ENDIF.
+          IF lv_next = 'I'.
+            lv_result = lv_result
+              && pad_integer( iv_value = lv_hour
+                              iv_width = 2 ).
+          ELSE.
+            lv_result = lv_result
+              && pad_integer( iv_value = lv_hour
+                              iv_width = 2
+                              iv_pad   = ' ' ).
+          ENDIF.
+        WHEN 'j'.
+          lv_result = lv_result
+            && pad_integer(
+              iv_value = days_after_jan01( is_datetime-ijd ) + 1
+              iv_width = 3 ).
+        WHEN 'J'.
+          lv_result = lv_result && real_to_text_precision(
+            iv_value  = lv_ijd_f / c_ms_per_day
+            iv_digits = 16 ).
+        WHEN 'm'.
+          lv_result = lv_result
+            && pad_integer( iv_value = lv_parts-month
+                            iv_width = 2 ).
+        WHEN 'M'.
+          lv_result = lv_result
+            && pad_integer( iv_value = lv_parts-minute
+                            iv_width = 2 ).
+        WHEN 'p' OR 'P'.
+          IF lv_parts-hour >= 12.
+            IF lv_next = 'p'.
+              lv_result = lv_result && 'PM'.
+            ELSE.
+              lv_result = lv_result && 'pm'.
+            ENDIF.
+          ELSEIF lv_next = 'p'.
+            lv_result = lv_result && 'AM'.
+          ELSE.
+            lv_result = lv_result && 'am'.
+
+          ENDIF.
+        WHEN 'R'.
+          lv_result = lv_result
+            && pad_integer( iv_value = lv_parts-hour
+                            iv_width = 2 )
+            && ':' && pad_integer( iv_value  = lv_parts-minute
+                                    iv_width = 2 ).
+        WHEN 's'.
+          IF is_datetime-use_subsec = abap_true.
+            lv_result = lv_result && format_unix_subsec( is_datetime-ijd - c_unix_epoch_ijd ).
+          ELSE.
+            lv_result = lv_result && integer_to_text( is_datetime-ijd DIV 1000 - 210866760000 ).
+          ENDIF.
+        WHEN 'S'.
+          lv_result = lv_result
+            && pad_integer( iv_value = lv_parts-second
+                            iv_width = 2 ).
+        WHEN 'T'.
+          lv_result = lv_result
+            && pad_integer( iv_value = lv_parts-hour
+                            iv_width = 2 )
+            && ':' && pad_integer( iv_value  = lv_parts-minute
+                                    iv_width = 2 )
+            && ':' && pad_integer( iv_value  = lv_parts-second
+                                    iv_width = 2 ).
+        WHEN 'u' OR 'w'.
+          lv_days = days_after_sunday( is_datetime-ijd ).
+          IF lv_next = 'u' AND lv_days = 0.
+            lv_days = 7.
+          ENDIF.
+          lv_result = lv_result && integer_to_text( lv_days ).
+        WHEN 'U'.
+          lv_result = lv_result
+            && pad_integer(
+              iv_value = ( days_after_jan01( is_datetime-ijd )
+                - days_after_sunday( is_datetime-ijd ) + 7 ) DIV 7
+              iv_width = 2 ).
+        WHEN 'V'.
+          lv_thursday = is_datetime-ijd
+            + ( 3 - days_after_monday( is_datetime-ijd ) ) * 86400000.
+          lv_result = lv_result
+            && pad_integer(
+              iv_value = days_after_jan01( lv_thursday ) DIV 7 + 1
+              iv_width = 2 ).
+        WHEN 'W'.
+          lv_result = lv_result
+            && pad_integer(
+              iv_value = ( days_after_jan01( is_datetime-ijd )
+                - days_after_monday( is_datetime-ijd ) + 7 ) DIV 7
+              iv_width = 2 ).
+        WHEN 'Y'.
+          lv_result = lv_result
+            && format_year_text( lv_parts-year ).
+        WHEN '%'.
+          lv_result = lv_result && '%'.
+        WHEN OTHERS.
+          ro_value = zcl_sqlite_value=>null( ).
+          RETURN.
+      ENDCASE.
+
+      lv_index = lv_index + 1.
+    ENDWHILE.
+
+    ro_value = zcl_sqlite_value=>text( lv_result ).
+  ENDMETHOD.
+
+  METHOD format_year_text.
+    DATA lv_year TYPE i.
+
+    lv_year = iv_year.
+    IF lv_year < 0.
+      lv_year = 0 - lv_year.
+      rv_text = '-' && pad_integer( iv_value = lv_year
+                                    iv_width = 4 ).
+    ELSE.
+      rv_text = pad_integer( iv_value = lv_year
+                             iv_width = 4 ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD pad_integer.
+    DATA lv_value TYPE int8.
+    DATA lv_pad   TYPE string.
+
+    lv_value = iv_value.
+    lv_pad = iv_pad.
+    IF lv_pad IS INITIAL.
+      lv_pad = | |.
+    ENDIF.
+    rv_text = integer_to_text( lv_value ).
+    WHILE strlen( rv_text ) < iv_width.
+      rv_text = lv_pad && rv_text.
+    ENDWHILE.
+  ENDMETHOD.
+
+  METHOD format_unix_subsec.
+    DATA lv_negative TYPE abap_bool.
+    DATA lv_value    TYPE int8.
+    DATA lv_seconds  TYPE int8.
+
+    lv_value = iv_milliseconds.
+    IF lv_value < 0.
+      lv_negative = abap_true.
+      lv_value = 0 - lv_value.
+    ENDIF.
+    lv_seconds = lv_value DIV 1000.
+    rv_text = integer_to_text( lv_seconds )
+      && '.' && pad_integer( iv_value  = lv_value MOD 1000
+                              iv_width = 3 ).
+    IF lv_negative = abap_true.
+      rv_text = '-' && rv_text.
+    ENDIF.
   ENDMETHOD.
 
   METHOD ascii_upper_char.
@@ -4265,6 +5782,12 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD real_to_text.
+    rv_text = real_to_text_precision(
+      iv_value  = iv_value
+      iv_digits = 15 ).
+  ENDMETHOD.
+
+  METHOD real_to_text_precision.
     DATA lv_negative TYPE abap_bool.
     DATA lv_abs TYPE f.
     DATA lv_work TYPE f.
@@ -4311,7 +5834,7 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
       lv_exp = lv_exp - 1.
     ENDWHILE.
 
-    lv_scale_exp = 14 - lv_exp.
+    lv_scale_exp = iv_digits - 1 - lv_exp.
     IF lv_scale_exp >= -300 AND lv_scale_exp <= 300.
       lv_scaled_real = lv_abs * power_of_ten( lv_scale_exp ).
     ELSE.
@@ -4319,13 +5842,18 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
     ENDIF.
 
     lv_scaled = floor( lv_scaled_real + c_half ).
-    IF lv_scaled >= c_scaled_limit.
+    IF iv_digits = 16.
+      IF lv_scaled >= c_scaled_limit_16.
+        lv_scaled = lv_scaled DIV 10.
+        lv_exp = lv_exp + 1.
+      ENDIF.
+    ELSEIF lv_scaled >= c_scaled_limit.
       lv_scaled = lv_scaled DIV 10.
       lv_exp = lv_exp + 1.
     ENDIF.
 
     lv_digits = integer_to_text( lv_scaled ).
-    WHILE strlen( lv_digits ) < 15.
+    WHILE strlen( lv_digits ) < iv_digits.
       lv_digits = '0' && lv_digits.
     ENDWHILE.
 
@@ -4333,7 +5861,7 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
       lv_sign = '-'.
     ENDIF.
 
-    IF lv_exp < -4 OR lv_exp >= 15.
+    IF lv_exp < -4 OR lv_exp >= iv_digits.
       rv_text = format_real_scientific(
         iv_digits = lv_digits
         iv_exp    = lv_exp
@@ -4402,7 +5930,7 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
       lv_pos = iv_exp + 1.
       lv_integer_part = substring( val = iv_digits
                                    len = lv_pos ).
-      IF lv_pos < 15.
+      IF lv_pos < strlen( iv_digits ).
         lv_fraction = strip_trailing_zeros( substring( val = iv_digits
                                                        off = lv_pos ) ).
         IF lv_fraction IS NOT INITIAL.

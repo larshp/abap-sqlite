@@ -629,7 +629,7 @@ The order in this phase is flexible. Each milestone adds its cases to the differ
 | ✅ M7.8 Compound selects | `UNION [ALL]`, `INTERSECT`, `EXCEPT` with `ORDER BY` / `LIMIT` |
 | ✅ M7.9 CTEs | `WITH`, `WITH RECURSIVE` |
 | ✅ M7.10 ALTER TABLE | `RENAME TO`, `RENAME COLUMN`, `ADD COLUMN`, `DROP COLUMN` |
-| M7.11 Date/time | `date`, `time`, `datetime`, `julianday`, `unixepoch`, `strftime` |
+| ✅ M7.11 Date/time | `date`, `time`, `datetime`, `julianday`, `unixepoch`, `strftime` |
 | M7.12 More functions | `printf`/`format`, `char`, `unicode`, `zeroblob`, `randomblob`, `like()`, `glob()` |
 | M7.13 Pragmas | `table_info`, `index_list`, `index_info`, `page_size` (on create), `user_version`, `application_id`, `freelist_count`, `page_count` |
 | M7.14 EXPLAIN QUERY PLAN | Textual plan output based on the M4.10 plan dump |

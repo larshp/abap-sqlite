@@ -1519,6 +1519,344 @@
       ]
     },
     {
+      "name": "datetime.parsing",
+      "database": "fixtures/small.db",
+      "sql": "SELECT\n      date('2024-02-29') AS d1,\n      date('2024-02-29T12:34:56Z') AS d2,\n      date('2024-02-29 12:34:56+02:30') AS d3,\n      date('2024-02-29 24:00:00') AS d4,\n      date('2024-02-30') AS d5,\n      date('2024-2-9') AS d6,\n      date('12:34:56') AS d7,\n      time('2024-02-29 12:34:56.789') AS d8,\n      time('2024-02-29 12:34:56.789', 'subsec') AS d9,\n      datetime('2024-02-29 12:34:56.789') AS d10,\n      datetime('2024-02-29 12:34:56.789', 'subsec') AS d11,\n      datetime('2024-02-29 24:00:00') AS d12,\n      datetime('2024-02-29 24:00:01') AS d13,\n      time('24:00:01') AS d14,\n      datetime('2024-02-29 12:34:56-05:30') AS d15",
+      "columns": [
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5",
+        "d6",
+        "d7",
+        "d8",
+        "d9",
+        "d10",
+        "d11",
+        "d12",
+        "d13",
+        "d14",
+        "d15"
+      ],
+      "rows": [
+        [
+          {
+            "type": "text",
+            "value": "2024-02-29"
+          },
+          {
+            "type": "text",
+            "value": "2024-02-29"
+          },
+          {
+            "type": "text",
+            "value": "2024-02-29"
+          },
+          {
+            "type": "text",
+            "value": "2024-03-01"
+          },
+          {
+            "type": "text",
+            "value": "2024-03-01"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "text",
+            "value": "2000-01-01"
+          },
+          {
+            "type": "text",
+            "value": "12:34:56"
+          },
+          {
+            "type": "text",
+            "value": "12:34:56.789"
+          },
+          {
+            "type": "text",
+            "value": "2024-02-29 12:34:56"
+          },
+          {
+            "type": "text",
+            "value": "2024-02-29 12:34:56.789"
+          },
+          {
+            "type": "text",
+            "value": "2024-03-01 00:00:00"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "text",
+            "value": "2024-02-29 18:04:56"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "datetime.numeric",
+      "database": "fixtures/small.db",
+      "sql": "SELECT\n      julianday('2000-01-01 12:00:00') AS n1,\n      julianday('2024-02-29 12:34:56.789') AS n2,\n      unixepoch('1970-01-01 00:00:00') AS n3,\n      unixepoch('1969-12-31 23:59:59') AS n4,\n      unixepoch('2024-02-29 12:34:56.789', 'subsec') AS n5,\n      datetime(1700000000, 'unixepoch') AS n6,\n      datetime('1700000000', 'auto') AS n7,\n      date(0) AS n8,\n      date(5373484.5) AS n9",
+      "columns": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6",
+        "n7",
+        "n8",
+        "n9"
+      ],
+      "rows": [
+        [
+          {
+            "type": "real",
+            "value": "2451545"
+          },
+          {
+            "type": "real",
+            "value": "2460370.024268391"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "integer",
+            "value": "-1"
+          },
+          {
+            "type": "real",
+            "value": "1709210096.789"
+          },
+          {
+            "type": "text",
+            "value": "2023-11-14 22:13:20"
+          },
+          {
+            "type": "text",
+            "value": "2023-11-14 22:13:20"
+          },
+          {
+            "type": "text",
+            "value": "-4713-11-24"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "datetime.modifiers",
+      "database": "fixtures/small.db",
+      "sql": "SELECT\n      date('2024-02-29', '+1 day') AS m1,\n      date('2024-02-29', '-1 day') AS m2,\n      date('2024-02-29', '+1.5 days') AS m3,\n      datetime('2024-02-29 12:00:00', '+1.5 hours') AS m4,\n      datetime('2024-02-29 12:00:00', '+90 minutes') AS m5,\n      datetime('2024-02-29 12:00:00', '+30 seconds') AS m6,\n      date('2024-01-31', '+1 month') AS m7,\n      date('2024-02-29', '+1 month') AS m8,\n      date('2024-01-31', '+1.5 months') AS m9,\n      date('2024-02-29', '+1 year') AS m10,\n      date('2024-02-29', 'start of month') AS m11,\n      date('2024-02-29', 'start of year') AS m12,\n      date('2024-02-29', 'weekday 0') AS m13,\n      date('2024-02-29', 'weekday 1') AS m14,\n      date('2024-02-29', 'weekday -1') AS m15,\n      date('2024-02-29', 'weekday 5') AS m16,\n      date('2024-02-29', '+1 day', '+1 day') AS m17,\n      date('2024-02-29', '+1 month', 'start of month') AS m18,\n      datetime('2024-02-29 12:34:56.789', 'subsec', '+1 second') AS m19",
+      "columns": [
+        "m1",
+        "m2",
+        "m3",
+        "m4",
+        "m5",
+        "m6",
+        "m7",
+        "m8",
+        "m9",
+        "m10",
+        "m11",
+        "m12",
+        "m13",
+        "m14",
+        "m15",
+        "m16",
+        "m17",
+        "m18",
+        "m19"
+      ],
+      "rows": [
+        [
+          {
+            "type": "text",
+            "value": "2024-03-01"
+          },
+          {
+            "type": "text",
+            "value": "2024-02-28"
+          },
+          {
+            "type": "text",
+            "value": "2024-03-01"
+          },
+          {
+            "type": "text",
+            "value": "2024-02-29 13:30:00"
+          },
+          {
+            "type": "text",
+            "value": "2024-02-29 13:30:00"
+          },
+          {
+            "type": "text",
+            "value": "2024-02-29 12:00:30"
+          },
+          {
+            "type": "text",
+            "value": "2024-03-02"
+          },
+          {
+            "type": "text",
+            "value": "2024-03-29"
+          },
+          {
+            "type": "text",
+            "value": "2024-03-17"
+          },
+          {
+            "type": "text",
+            "value": "2025-03-01"
+          },
+          {
+            "type": "text",
+            "value": "2024-02-01"
+          },
+          {
+            "type": "text",
+            "value": "2024-01-01"
+          },
+          {
+            "type": "text",
+            "value": "2024-03-03"
+          },
+          {
+            "type": "text",
+            "value": "2024-03-04"
+          },
+          {
+            "type": "text",
+            "value": "2024-02-26"
+          },
+          {
+            "type": "text",
+            "value": "2024-03-01"
+          },
+          {
+            "type": "text",
+            "value": "2024-03-02"
+          },
+          {
+            "type": "text",
+            "value": "2024-03-01"
+          },
+          {
+            "type": "text",
+            "value": "2024-02-29 12:34:57.789"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "datetime.formatting",
+      "database": "fixtures/small.db",
+      "sql": "SELECT\n      strftime('%Y-%m-%d %H:%M:%f', '2024-02-29 12:34:56.789') AS f1,\n      strftime('%J', '2024-02-29 12:34:56.789') AS f2,\n      strftime('%s', '1969-12-31 23:59:59.999') AS f3,\n      strftime('%s', '2024-02-29 12:34:56.789', 'subsec') AS f4,\n      strftime('%d %e %j %u %w %U %W %V %G %g', '2023-01-01 00:00:00') AS f5,\n      strftime('%d %e %j %u %w %U %W %V %G %g', '2024-02-29 00:00:00') AS f6,\n      strftime('%I %l %p %P %R %T', '2024-02-29 13:05:06') AS f7,\n      strftime('%% %F', '2024-02-29 00:05:06') AS f8",
+      "columns": [
+        "f1",
+        "f2",
+        "f3",
+        "f4",
+        "f5",
+        "f6",
+        "f7",
+        "f8"
+      ],
+      "rows": [
+        [
+          {
+            "type": "text",
+            "value": "2024-02-29 12:34:56.789"
+          },
+          {
+            "type": "text",
+            "value": "2460370.024268391"
+          },
+          {
+            "type": "text",
+            "value": "-1"
+          },
+          {
+            "type": "text",
+            "value": "1709210096.789"
+          },
+          {
+            "type": "text",
+            "value": "01  1 001 7 0 01 00 52 2022 22"
+          },
+          {
+            "type": "text",
+            "value": "29 29 060 4 4 08 09 09 2024 24"
+          },
+          {
+            "type": "text",
+            "value": "01  1 PM pm 13:05 13:05:06"
+          },
+          {
+            "type": "text",
+            "value": "% 2024-02-29"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "datetime.errors",
+      "database": "fixtures/small.db",
+      "sql": "SELECT\n      date('2024-02-29', 'bad') AS e1,\n      date('2024-02-29', 'unixepoch') AS e2,\n      strftime('%c', '2024-02-29') AS e3,\n      strftime('%Q', '2024-02-29') AS e4,\n      strftime('%', '2024-02-29') AS e5,\n      strftime(NULL, '2024-02-29') AS e6,\n      strftime('%Y', NULL) AS e7,\n      date(NULL) AS e8",
+      "columns": [
+        "e1",
+        "e2",
+        "e3",
+        "e4",
+        "e5",
+        "e6",
+        "e7",
+        "e8"
+      ],
+      "rows": [
+        [
+          {
+            "type": "null"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      ]
+    },
+    {
       "name": "ordering.multi_key",
       "database": "fixtures/ordering.db",
       "sql": "SELECT id, grp, val FROM ordering ORDER BY grp, val, id",
