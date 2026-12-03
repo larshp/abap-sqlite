@@ -129,6 +129,42 @@ CLASS zcl_sqlite_expr_eval DEFINITION
              next_offset TYPE i,
            END OF ty_timezone_parse.
 
+    TYPES: BEGIN OF ty_printf_spec,
+             flags         TYPE string,
+             width         TYPE i,
+             precision     TYPE i,
+             has_precision TYPE abap_bool,
+             conversion    TYPE string,
+           END OF ty_printf_spec.
+
+    TYPES: BEGIN OF ty_printf_parse,
+             spec          TYPE ty_printf_spec,
+             next_index    TYPE i,
+             next_argument TYPE i,
+           END OF ty_printf_parse.
+
+    TYPES: BEGIN OF ty_printf_number,
+             value      TYPE i,
+             next_index TYPE i,
+           END OF ty_printf_number.
+
+    TYPES: BEGIN OF ty_real_digits,
+             negative TYPE abap_bool,
+             digits   TYPE string,
+             exponent TYPE i,
+             special  TYPE string,
+           END OF ty_real_digits.
+
+    TYPES: BEGIN OF ty_printf_round,
+             digits   TYPE string,
+             overflow TYPE abap_bool,
+           END OF ty_printf_round.
+
+    TYPES: BEGIN OF ty_division,
+             quotient  TYPE string,
+             remainder TYPE i,
+           END OF ty_division.
+
     CLASS-DATA mo_subquery_runner TYPE REF TO zif_sqlite_subquery_runner.
 
     CLASS-METHODS evaluate_subquery
@@ -185,6 +221,11 @@ CLASS zcl_sqlite_expr_eval DEFINITION
     CONSTANTS c_julian_month TYPE f VALUE '30.6001'.
     CONSTANTS c_scaled_limit TYPE int8 VALUE 1000000000000000.
     CONSTANTS c_scaled_limit_16 TYPE int8 VALUE 10000000000000000.
+    CONSTANTS c_hex_digits TYPE string VALUE '0123456789abcdef'.
+    CONSTANTS c_zero_byte TYPE xstring VALUE '00'.
+    CONSTANTS c_max_printf_precision TYPE i VALUE 100.
+    CONSTANTS c_max_blob_size TYPE int8 VALUE 100000000.
+    CONSTANTS c_max_random_blob_size TYPE int8 VALUE 10000000.
     CONSTANTS c_max_ijd TYPE int8 VALUE 464269060799999.
     CONSTANTS c_unix_epoch_ijd TYPE int8 VALUE 210866760000000.
     CONSTANTS c_unix_epoch_ijd_f TYPE f VALUE '210866760000000.0'.
@@ -337,6 +378,181 @@ CLASS zcl_sqlite_expr_eval DEFINITION
     CLASS-METHODS function_random
       RETURNING VALUE(ro_value) TYPE REF TO zcl_sqlite_value
       RAISING   zcx_sqlite_error.
+
+    CLASS-METHODS function_printf
+      IMPORTING it_values       TYPE ty_values
+      RETURNING VALUE(ro_value) TYPE REF TO zcl_sqlite_value
+      RAISING   zcx_sqlite_error.
+
+    CLASS-METHODS function_char
+      IMPORTING it_values       TYPE ty_values
+      RETURNING VALUE(ro_value) TYPE REF TO zcl_sqlite_value
+      RAISING   zcx_sqlite_error.
+
+    CLASS-METHODS function_unicode
+      IMPORTING io_value        TYPE REF TO zcl_sqlite_value
+      RETURNING VALUE(ro_value) TYPE REF TO zcl_sqlite_value
+      RAISING   zcx_sqlite_error.
+
+    CLASS-METHODS function_zeroblob
+      IMPORTING io_value        TYPE REF TO zcl_sqlite_value
+      RETURNING VALUE(ro_value) TYPE REF TO zcl_sqlite_value
+      RAISING   zcx_sqlite_error.
+
+    CLASS-METHODS function_randomblob
+      IMPORTING io_value        TYPE REF TO zcl_sqlite_value
+      RETURNING VALUE(ro_value) TYPE REF TO zcl_sqlite_value
+      RAISING   zcx_sqlite_error.
+
+    CLASS-METHODS function_like
+      IMPORTING it_values       TYPE ty_values
+      RETURNING VALUE(ro_value) TYPE REF TO zcl_sqlite_value
+      RAISING   zcx_sqlite_error.
+
+    CLASS-METHODS function_glob
+      IMPORTING it_values       TYPE ty_values
+      RETURNING VALUE(ro_value) TYPE REF TO zcl_sqlite_value
+      RAISING   zcx_sqlite_error.
+
+    CLASS-METHODS parse_printf_spec
+      IMPORTING iv_format       TYPE string
+                it_values       TYPE ty_values
+                iv_index        TYPE i
+                iv_argument     TYPE i
+      RETURNING VALUE(rs_parse) TYPE ty_printf_parse
+      RAISING   zcx_sqlite_error.
+
+    CLASS-METHODS printf_parse_number
+      IMPORTING iv_text         TYPE string
+                iv_index        TYPE i
+      RETURNING VALUE(rs_parse) TYPE ty_printf_number.
+
+    CLASS-METHODS printf_value_at
+      IMPORTING it_values       TYPE ty_values
+                iv_index        TYPE i
+      RETURNING VALUE(ro_value) TYPE REF TO zcl_sqlite_value.
+
+    CLASS-METHODS format_printf_value
+      IMPORTING io_value       TYPE REF TO zcl_sqlite_value
+                is_spec        TYPE ty_printf_spec
+      RETURNING VALUE(rv_text) TYPE string
+      RAISING   zcx_sqlite_error.
+
+    CLASS-METHODS printf_format_integer
+      IMPORTING io_value       TYPE REF TO zcl_sqlite_value
+                is_spec        TYPE ty_printf_spec
+      RETURNING VALUE(rv_text) TYPE string
+      RAISING   zcx_sqlite_error.
+
+    CLASS-METHODS printf_format_real
+      IMPORTING io_value       TYPE REF TO zcl_sqlite_value
+                is_spec        TYPE ty_printf_spec
+      RETURNING VALUE(rv_text) TYPE string
+      RAISING   zcx_sqlite_error.
+
+    CLASS-METHODS printf_format_text
+      IMPORTING io_value       TYPE REF TO zcl_sqlite_value
+                is_spec        TYPE ty_printf_spec
+      RETURNING VALUE(rv_text) TYPE string
+      RAISING   zcx_sqlite_error.
+
+    CLASS-METHODS printf_pad
+      IMPORTING iv_text        TYPE string
+                is_spec        TYPE ty_printf_spec
+                iv_numeric     TYPE abap_bool
+      RETURNING VALUE(rv_text) TYPE string.
+
+    CLASS-METHODS printf_has_flag
+      IMPORTING iv_flags      TYPE string
+                iv_flag       TYPE string
+      RETURNING VALUE(rv_has) TYPE abap_bool.
+
+    CLASS-METHODS printf_unsigned_text
+      IMPORTING iv_value       TYPE int8
+      RETURNING VALUE(rv_text) TYPE string.
+
+    CLASS-METHODS printf_base_text
+      IMPORTING iv_value       TYPE int8
+                iv_base        TYPE i
+      RETURNING VALUE(rv_text) TYPE string.
+
+    CLASS-METHODS printf_decimal_divide
+      IMPORTING iv_value           TYPE string
+                iv_divisor         TYPE i
+      RETURNING VALUE(rs_division) TYPE ty_division.
+
+    CLASS-METHODS printf_decimal_subtract
+      IMPORTING iv_left        TYPE string
+                iv_right       TYPE string
+      RETURNING VALUE(rv_text) TYPE string.
+
+    CLASS-METHODS printf_decimal_increment
+      IMPORTING iv_value       TYPE string
+      RETURNING VALUE(rv_text) TYPE string.
+
+    CLASS-METHODS printf_decimal_multiply
+      IMPORTING iv_value       TYPE string
+                iv_multiplier  TYPE i
+      RETURNING VALUE(rv_text) TYPE string.
+
+    CLASS-METHODS printf_group_digits
+      IMPORTING iv_text        TYPE string
+      RETURNING VALUE(rv_text) TYPE string.
+
+    CLASS-METHODS printf_hex_digit
+      IMPORTING iv_value       TYPE i
+      RETURNING VALUE(rv_char) TYPE string.
+
+    CLASS-METHODS printf_format_fixed
+      IMPORTING iv_value       TYPE f
+                iv_precision   TYPE i
+                is_spec        TYPE ty_printf_spec
+      RETURNING VALUE(rv_text) TYPE string.
+
+    CLASS-METHODS printf_format_scientific
+      IMPORTING iv_value       TYPE f
+                iv_precision   TYPE i
+                is_spec        TYPE ty_printf_spec
+      RETURNING VALUE(rv_text) TYPE string.
+
+    CLASS-METHODS printf_format_general
+      IMPORTING iv_value       TYPE f
+                iv_precision   TYPE i
+                is_spec        TYPE ty_printf_spec
+      RETURNING VALUE(rv_text) TYPE string.
+
+    CLASS-METHODS printf_round_digits
+      IMPORTING iv_digits       TYPE string
+                iv_keep         TYPE i
+      RETURNING VALUE(rs_round) TYPE ty_printf_round.
+
+    CLASS-METHODS real_to_significant_digits
+      IMPORTING iv_value         TYPE f
+                iv_digits        TYPE i
+      RETURNING VALUE(rs_digits) TYPE ty_real_digits.
+
+    CLASS-METHODS utf8_encode_codepoint
+      IMPORTING iv_code        TYPE int8
+      RETURNING VALUE(rv_data) TYPE xstring.
+
+    CLASS-METHODS utf8_first_codepoint
+      IMPORTING iv_data        TYPE xstring
+      RETURNING VALUE(rv_code) TYPE int8.
+
+    CLASS-METHODS byte_xstring
+      IMPORTING iv_value       TYPE int8
+      RETURNING VALUE(rv_data) TYPE xstring.
+
+    CLASS-METHODS zero_bytes
+      IMPORTING iv_count       TYPE i
+      RETURNING VALUE(rv_data) TYPE xstring.
+
+    CLASS-METHODS nul_text
+      RETURNING VALUE(rv_text) TYPE string.
+
+    CLASS-METHODS space_string
+      IMPORTING iv_count       TYPE i
+      RETURNING VALUE(rv_text) TYPE string.
 
     CLASS-METHODS evaluate_datetime_function
       IMPORTING it_values       TYPE ty_values
@@ -2019,6 +2235,62 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
                        iv_min   = 0
                        iv_max   = 0 ).
         ro_value = function_random( ).
+      WHEN 'PRINTF' OR 'FORMAT'.
+        require_arity( iv_name  = lv_display
+                       iv_count = lv_count
+                       iv_min   = 0
+                       iv_max   = -1 ).
+        lt_values = evaluate_arguments( io_function = io_function
+                                        io_context  = io_context ).
+        ro_value = function_printf( lt_values ).
+      WHEN 'CHAR'.
+        require_arity( iv_name  = lv_display
+                       iv_count = lv_count
+                       iv_min   = 0
+                       iv_max   = -1 ).
+        lt_values = evaluate_arguments( io_function = io_function
+                                        io_context  = io_context ).
+        ro_value = function_char( lt_values ).
+      WHEN 'UNICODE'.
+        require_arity( iv_name  = lv_display
+                       iv_count = lv_count
+                       iv_min   = 1
+                       iv_max   = 1 ).
+        lt_values = evaluate_arguments( io_function = io_function
+                                        io_context  = io_context ).
+        ro_value = function_unicode( lt_values[ 1 ] ).
+      WHEN 'ZEROBLOB'.
+        require_arity( iv_name  = lv_display
+                       iv_count = lv_count
+                       iv_min   = 1
+                       iv_max   = 1 ).
+        lt_values = evaluate_arguments( io_function = io_function
+                                        io_context  = io_context ).
+        ro_value = function_zeroblob( lt_values[ 1 ] ).
+      WHEN 'RANDOMBLOB'.
+        require_arity( iv_name  = lv_display
+                       iv_count = lv_count
+                       iv_min   = 1
+                       iv_max   = 1 ).
+        lt_values = evaluate_arguments( io_function = io_function
+                                        io_context  = io_context ).
+        ro_value = function_randomblob( lt_values[ 1 ] ).
+      WHEN 'LIKE'.
+        require_arity( iv_name  = lv_display
+                       iv_count = lv_count
+                       iv_min   = 2
+                       iv_max   = 3 ).
+        lt_values = evaluate_arguments( io_function = io_function
+                                        io_context  = io_context ).
+        ro_value = function_like( lt_values ).
+      WHEN 'GLOB'.
+        require_arity( iv_name  = lv_display
+                       iv_count = lv_count
+                       iv_min   = 2
+                       iv_max   = 2 ).
+        lt_values = evaluate_arguments( io_function = io_function
+                                        io_context  = io_context ).
+        ro_value = function_glob( lt_values ).
       WHEN 'DATE' OR 'TIME' OR 'DATETIME' OR 'JULIANDAY' OR 'UNIXEPOCH'.
         require_arity( iv_name  = lv_display
                        iv_count = lv_count
@@ -2471,6 +2743,1404 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
     ENDTRY.
 
     ro_value = zcl_sqlite_value=>integer( lv_value ).
+  ENDMETHOD.
+
+  METHOD function_printf.
+    DATA lv_format   TYPE string.
+    DATA lv_result   TYPE string.
+    DATA lv_index    TYPE i.
+    DATA lv_length   TYPE i.
+    DATA lv_char     TYPE string.
+    DATA lv_argument TYPE i.
+    DATA ls_parse    TYPE ty_printf_parse.
+    DATA ls_spec     TYPE ty_printf_spec.
+    DATA lo_value    TYPE REF TO zcl_sqlite_value.
+    DATA lv_text     TYPE string.
+
+    IF lines( it_values ) = 0.
+      ro_value = zcl_sqlite_value=>null( ).
+      RETURN.
+    ENDIF.
+    IF it_values[ 1 ]->is_null( ) = abap_true.
+      ro_value = zcl_sqlite_value=>null( ).
+      RETURN.
+    ENDIF.
+
+    lv_format = cast_to_text( it_values[ 1 ] )->as_text( ).
+    lv_length = strlen( lv_format ).
+    lv_index = 0.
+    lv_argument = 2.
+
+    WHILE lv_index < lv_length.
+      lv_char = substring( val = lv_format
+                           off = lv_index
+                           len = 1 ).
+      IF lv_char <> '%'.
+        lv_result = lv_result && lv_char.
+        lv_index = lv_index + 1.
+        CONTINUE.
+      ENDIF.
+
+      lv_index = lv_index + 1.
+      IF lv_index >= lv_length.
+        lv_result = lv_result && '%'.
+        EXIT.
+      ENDIF.
+
+      ls_parse = parse_printf_spec(
+        iv_format   = lv_format
+        it_values   = it_values
+        iv_index    = lv_index
+        iv_argument = lv_argument ).
+      lv_index = ls_parse-next_index.
+      lv_argument = ls_parse-next_argument.
+      ls_spec = ls_parse-spec.
+
+      CASE ls_spec-conversion.
+        WHEN '%'.
+          lv_text = printf_pad(
+            iv_text    = '%'
+            is_spec    = ls_spec
+            iv_numeric = abap_false ).
+        WHEN ''.
+          lv_text = ''.
+        WHEN OTHERS.
+          lo_value = printf_value_at(
+            it_values = it_values
+            iv_index  = lv_argument ).
+          lv_argument = lv_argument + 1.
+          lv_text = format_printf_value(
+            io_value = lo_value
+            is_spec  = ls_spec ).
+      ENDCASE.
+      lv_result = lv_result && lv_text.
+    ENDWHILE.
+
+    ro_value = zcl_sqlite_value=>text( lv_result ).
+  ENDMETHOD.
+
+  METHOD parse_printf_spec.
+    DATA lv_length    TYPE i.
+    DATA lv_char      TYPE string.
+    DATA lv_width     TYPE i.
+    DATA lv_precision TYPE i.
+    DATA lo_value     TYPE REF TO zcl_sqlite_value.
+    DATA ls_number    TYPE ty_printf_number.
+
+    rs_parse-next_index = iv_index.
+    rs_parse-next_argument = iv_argument.
+    lv_length = strlen( iv_format ).
+
+    WHILE rs_parse-next_index < lv_length.
+      lv_char = substring( val = iv_format
+                           off = rs_parse-next_index
+                           len = 1 ).
+      IF lv_char = '-' OR lv_char = '+' OR lv_char = | | OR lv_char = '0'
+          OR lv_char = '#' OR lv_char = ',' OR lv_char = '!'.
+        rs_parse-spec-flags = rs_parse-spec-flags && lv_char.
+        rs_parse-next_index = rs_parse-next_index + 1.
+      ELSE.
+        EXIT.
+      ENDIF.
+    ENDWHILE.
+
+    IF rs_parse-next_index < lv_length.
+      lv_char = substring( val = iv_format
+                           off = rs_parse-next_index
+                           len = 1 ).
+      IF lv_char = '*'.
+        rs_parse-next_index = rs_parse-next_index + 1.
+        lo_value = printf_value_at(
+          it_values = it_values
+          iv_index  = rs_parse-next_argument ).
+        rs_parse-next_argument = rs_parse-next_argument + 1.
+        lv_width = integer_of( lo_value ).
+        IF lv_width < 0.
+          rs_parse-spec-flags = rs_parse-spec-flags && '-'.
+          lv_width = 0 - lv_width.
+        ENDIF.
+        rs_parse-spec-width = lv_width.
+      ELSE.
+        ls_number = printf_parse_number(
+          iv_text  = iv_format
+          iv_index = rs_parse-next_index ).
+        rs_parse-spec-width = ls_number-value.
+        rs_parse-next_index = ls_number-next_index.
+      ENDIF.
+    ENDIF.
+
+    IF rs_parse-next_index < lv_length.
+      lv_char = substring( val = iv_format
+                           off = rs_parse-next_index
+                           len = 1 ).
+      IF lv_char = '.'.
+        rs_parse-spec-has_precision = abap_true.
+        rs_parse-next_index = rs_parse-next_index + 1.
+        IF rs_parse-next_index < lv_length.
+          lv_char = substring( val = iv_format
+                               off = rs_parse-next_index
+                               len = 1 ).
+          IF lv_char = '*'.
+            rs_parse-next_index = rs_parse-next_index + 1.
+            lo_value = printf_value_at(
+              it_values = it_values
+              iv_index  = rs_parse-next_argument ).
+            rs_parse-next_argument = rs_parse-next_argument + 1.
+            lv_precision = integer_of( lo_value ).
+            IF lv_precision < 0.
+              lv_precision = 1.
+            ENDIF.
+            rs_parse-spec-precision = lv_precision.
+          ELSE.
+            ls_number = printf_parse_number(
+              iv_text  = iv_format
+              iv_index = rs_parse-next_index ).
+            rs_parse-spec-precision = ls_number-value.
+            rs_parse-next_index = ls_number-next_index.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+
+    WHILE rs_parse-next_index < lv_length.
+      lv_char = substring( val = iv_format
+                           off = rs_parse-next_index
+                           len = 1 ).
+      IF lv_char = 'l'.
+        rs_parse-next_index = rs_parse-next_index + 1.
+      ELSE.
+        EXIT.
+      ENDIF.
+    ENDWHILE.
+
+    IF rs_parse-next_index < lv_length.
+      lv_char = substring( val = iv_format
+                           off = rs_parse-next_index
+                           len = 1 ).
+      rs_parse-spec-conversion = lv_char.
+      rs_parse-next_index = rs_parse-next_index + 1.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD printf_parse_number.
+    DATA lv_length TYPE i.
+    DATA lv_char   TYPE string.
+
+    rs_parse-next_index = iv_index.
+    lv_length = strlen( iv_text ).
+    WHILE rs_parse-next_index < lv_length.
+      lv_char = substring( val = iv_text
+                           off = rs_parse-next_index
+                           len = 1 ).
+      IF lv_char >= '0' AND lv_char <= '9'.
+        rs_parse-value = rs_parse-value * 10 + lv_char.
+        rs_parse-next_index = rs_parse-next_index + 1.
+      ELSE.
+        EXIT.
+      ENDIF.
+    ENDWHILE.
+  ENDMETHOD.
+
+  METHOD printf_value_at.
+    READ TABLE it_values INTO ro_value INDEX iv_index.
+    IF sy-subrc <> 0.
+      ro_value = zcl_sqlite_value=>null( ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD format_printf_value.
+    CASE is_spec-conversion.
+      WHEN 'd' OR 'D' OR 'i' OR 'I' OR 'u' OR 'U'
+          OR 'x' OR 'X' OR 'o' OR 'O' OR 'p' OR 'P'.
+        rv_text = printf_format_integer(
+          io_value = io_value
+          is_spec  = is_spec ).
+      WHEN 'f' OR 'e' OR 'E' OR 'g' OR 'G'.
+        rv_text = printf_format_real(
+          io_value = io_value
+          is_spec  = is_spec ).
+      WHEN 's' OR 'z' OR 'q' OR 'Q' OR 'w' OR 'c'.
+        rv_text = printf_format_text(
+          io_value = io_value
+          is_spec  = is_spec ).
+      WHEN OTHERS.
+        rv_text = ''.
+    ENDCASE.
+  ENDMETHOD.
+
+  METHOD printf_has_flag.
+    DATA lv_count TYPE i.
+
+    IF iv_flag IS INITIAL.
+      RETURN.
+    ENDIF.
+    FIND iv_flag IN iv_flags MATCH COUNT lv_count.
+    rv_has = boolc( lv_count > 0 ).
+  ENDMETHOD.
+
+  METHOD printf_format_integer.
+    DATA lv_conversion TYPE string.
+    DATA lv_integer    TYPE int8.
+    DATA lv_digits     TYPE string.
+    DATA lv_sign       TYPE string.
+    DATA lv_prefix     TYPE string.
+    DATA lv_text       TYPE string.
+    DATA lv_negative   TYPE abap_bool.
+    DATA lv_base       TYPE i.
+    DATA lv_upper      TYPE abap_bool.
+    DATA lv_precision  TYPE i.
+    DATA lv_alt        TYPE abap_bool.
+    DATA lv_zero       TYPE abap_bool.
+    DATA lv_left       TYPE abap_bool.
+
+    lv_conversion = is_spec-conversion.
+    lv_integer = integer_of( io_value ).
+    lv_precision = is_spec-precision.
+    lv_alt = printf_has_flag( iv_flags = is_spec-flags
+                              iv_flag  = '#' ).
+    lv_zero = printf_has_flag( iv_flags = is_spec-flags
+                               iv_flag  = '0' ).
+    lv_left = printf_has_flag( iv_flags = is_spec-flags
+                               iv_flag  = '-' ).
+
+    CASE lv_conversion.
+      WHEN 'd' OR 'D' OR 'i' OR 'I'.
+        IF lv_integer < 0.
+          lv_negative = abap_true.
+          IF lv_integer = c_min_integer.
+            lv_digits = c_min_magnitude_text.
+          ELSE.
+            lv_digits = integer_to_text( 0 - lv_integer ).
+          ENDIF.
+        ELSE.
+          lv_digits = integer_to_text( lv_integer ).
+        ENDIF.
+        IF is_spec-has_precision = abap_true AND lv_precision > strlen( lv_digits ).
+          lv_digits = zero_string( lv_precision - strlen( lv_digits ) ) && lv_digits.
+        ENDIF.
+        IF printf_has_flag( iv_flags = is_spec-flags
+                            iv_flag  = ',' ) = abap_true.
+          lv_digits = printf_group_digits( lv_digits ).
+        ENDIF.
+        IF lv_negative = abap_true.
+          lv_sign = '-'.
+        ELSEIF printf_has_flag( iv_flags = is_spec-flags
+                                iv_flag  = '+' ) = abap_true.
+          lv_sign = '+'.
+        ELSEIF printf_has_flag( iv_flags = is_spec-flags
+                                iv_flag  = | | ) = abap_true.
+          lv_sign = | |.
+        ENDIF.
+        lv_text = lv_sign && lv_digits.
+      WHEN 'u' OR 'U'.
+        lv_digits = printf_unsigned_text( lv_integer ).
+        IF is_spec-has_precision = abap_true AND lv_precision > strlen( lv_digits ).
+          lv_digits = zero_string( lv_precision - strlen( lv_digits ) ) && lv_digits.
+        ENDIF.
+        IF printf_has_flag( iv_flags = is_spec-flags
+                            iv_flag  = ',' ) = abap_true.
+          lv_digits = printf_group_digits( lv_digits ).
+        ENDIF.
+        lv_text = lv_digits.
+      WHEN 'x' OR 'X' OR 'o' OR 'O' OR 'p' OR 'P'.
+        IF lv_conversion = 'o' OR lv_conversion = 'O'.
+          lv_base = 8.
+        ELSE.
+          lv_base = 16.
+        ENDIF.
+        lv_upper = boolc( lv_conversion = 'X'
+          OR lv_conversion = 'p' OR lv_conversion = 'P' ).
+        lv_digits = printf_base_text(
+          iv_value = lv_integer
+          iv_base  = lv_base ).
+        IF lv_upper = abap_true.
+          lv_digits = ascii_upper( lv_digits ).
+        ENDIF.
+        IF is_spec-has_precision = abap_true AND lv_precision > strlen( lv_digits ).
+          lv_digits = zero_string( lv_precision - strlen( lv_digits ) ) && lv_digits.
+        ENDIF.
+        IF lv_alt = abap_true.
+          IF lv_conversion = 'o' OR lv_conversion = 'O'.
+            IF lv_digits IS NOT INITIAL AND substring( val = lv_digits
+                                                       len = 1 ) <> '0'.
+              lv_prefix = '0'.
+            ENDIF.
+          ELSEIF lv_digits <> '0'.
+            IF lv_conversion = 'X'.
+              lv_prefix = '0X'.
+            ELSE.
+              lv_prefix = '0x'.
+            ENDIF.
+          ENDIF.
+        ENDIF.
+        IF lv_prefix IS NOT INITIAL AND lv_zero = abap_true AND lv_left = abap_false
+            AND is_spec-width > strlen( lv_digits ).
+          lv_digits = zero_string( is_spec-width - strlen( lv_digits ) ) && lv_digits.
+          rv_text = lv_prefix && lv_digits.
+          RETURN.
+        ENDIF.
+        lv_text = lv_prefix && lv_digits.
+      WHEN OTHERS.
+        lv_text = ''.
+    ENDCASE.
+
+    rv_text = printf_pad(
+      iv_text    = lv_text
+      is_spec    = is_spec
+      iv_numeric = abap_true ).
+  ENDMETHOD.
+
+  METHOD printf_format_real.
+    DATA lv_conversion TYPE string.
+    DATA lv_precision  TYPE i.
+    DATA lv_real       TYPE f.
+    DATA lv_negative   TYPE abap_bool.
+    DATA lv_abs        TYPE f.
+    DATA lv_text       TYPE string.
+    DATA lv_sign       TYPE string.
+
+    lv_conversion = is_spec-conversion.
+    IF is_spec-has_precision = abap_true.
+      lv_precision = is_spec-precision.
+      IF lv_precision < 0.
+        lv_precision = 1.
+      ENDIF.
+    ELSE.
+      lv_precision = 6.
+    ENDIF.
+    IF lv_precision > c_max_printf_precision.
+      lv_precision = c_max_printf_precision.
+    ENDIF.
+
+    IF io_value->is_null( ) = abap_true.
+      lv_real = 0.
+    ELSE.
+      lv_real = real_of( cast_to_numeric( io_value ) ).
+    ENDIF.
+    IF lv_real < 0.
+      lv_negative = abap_true.
+      lv_abs = 0 - lv_real.
+    ELSE.
+      lv_abs = lv_real.
+    ENDIF.
+
+    IF zcl_sqlite_bytes=>is_nan( lv_real ) = abap_true.
+      lv_text = 'NaN'.
+    ELSEIF lv_abs > c_max_real.
+      IF lv_negative = abap_true.
+        lv_text = '-Inf'.
+      ELSE.
+        lv_text = 'Inf'.
+      ENDIF.
+    ELSE.
+      CASE lv_conversion.
+        WHEN 'f'.
+          lv_text = printf_format_fixed(
+            iv_value     = lv_abs
+            iv_precision = lv_precision
+            is_spec      = is_spec ).
+        WHEN 'e' OR 'E'.
+          lv_text = printf_format_scientific(
+            iv_value     = lv_abs
+            iv_precision = lv_precision
+            is_spec      = is_spec ).
+        WHEN 'g' OR 'G'.
+          lv_text = printf_format_general(
+            iv_value     = lv_abs
+            iv_precision = lv_precision
+            is_spec      = is_spec ).
+      ENDCASE.
+    ENDIF.
+
+    IF lv_text = 'NaN' OR lv_text = 'Inf' OR lv_text = '-Inf'.
+      rv_text = printf_pad(
+        iv_text    = lv_text
+        is_spec    = is_spec
+        iv_numeric = abap_true ).
+      RETURN.
+    ENDIF.
+
+    IF lv_negative = abap_true.
+      lv_sign = '-'.
+    ELSEIF printf_has_flag( iv_flags = is_spec-flags
+                            iv_flag  = '+' ) = abap_true.
+      lv_sign = '+'.
+    ELSEIF printf_has_flag( iv_flags = is_spec-flags
+                            iv_flag  = | | ) = abap_true.
+      lv_sign = | |.
+    ENDIF.
+
+    lv_text = lv_sign && lv_text.
+    rv_text = printf_pad(
+      iv_text    = lv_text
+      is_spec    = is_spec
+      iv_numeric = abap_true ).
+  ENDMETHOD.
+
+  METHOD printf_format_text.
+    DATA lv_conversion TYPE string.
+    DATA lv_text       TYPE string.
+    DATA lv_precision  TYPE i.
+    DATA lv_length     TYPE i.
+
+    lv_conversion = is_spec-conversion.
+    lv_precision = is_spec-precision.
+    IF lv_precision < 0.
+      lv_precision = 1.
+    ENDIF.
+
+    CASE lv_conversion.
+      WHEN 's' OR 'z'.
+        IF io_value->is_null( ) = abap_true.
+          lv_text = ''.
+        ELSE.
+          lv_text = cast_to_text( io_value )->as_text( ).
+        ENDIF.
+        IF is_spec-has_precision = abap_true.
+          lv_length = text_char_length( lv_text ).
+          IF lv_precision < lv_length.
+            lv_text = text_char_substring(
+              iv_text   = lv_text
+              iv_offset = 0
+              iv_length = lv_precision ).
+          ENDIF.
+        ENDIF.
+      WHEN 'q'.
+        IF io_value->is_null( ) = abap_true.
+          lv_text = '(NULL)'.
+        ELSE.
+          lv_text = cast_to_text( io_value )->as_text( ).
+          REPLACE ALL OCCURRENCES OF '''' IN lv_text WITH ''''''.
+        ENDIF.
+      WHEN 'Q'.
+        IF io_value->is_null( ) = abap_true.
+          lv_text = 'NULL'.
+        ELSE.
+          lv_text = quote_text( cast_to_text( io_value )->as_text( ) ).
+        ENDIF.
+      WHEN 'w'.
+        IF io_value->is_null( ) = abap_true.
+          lv_text = '(NULL)'.
+        ELSE.
+          lv_text = cast_to_text( io_value )->as_text( ).
+          REPLACE ALL OCCURRENCES OF '"' IN lv_text WITH '""'.
+        ENDIF.
+      WHEN 'c'.
+        IF io_value->is_null( ) = abap_true.
+          lv_text = nul_text( ).
+        ELSE.
+          lv_text = cast_to_text( io_value )->as_text( ).
+          IF lv_text IS INITIAL.
+            lv_text = nul_text( ).
+          ELSE.
+            lv_text = text_char_substring(
+              iv_text   = lv_text
+              iv_offset = 0
+              iv_length = 1 ).
+          ENDIF.
+        ENDIF.
+      WHEN OTHERS.
+        lv_text = ''.
+    ENDCASE.
+
+    rv_text = printf_pad(
+      iv_text    = lv_text
+      is_spec    = is_spec
+      iv_numeric = abap_false ).
+  ENDMETHOD.
+
+  METHOD printf_pad.
+    DATA lv_length TYPE i.
+    DATA lv_pad    TYPE i.
+    DATA lv_prefix TYPE string.
+    DATA lv_rest   TYPE string.
+    DATA lv_char   TYPE string.
+
+    lv_length = strlen( iv_text ).
+    IF is_spec-width <= lv_length.
+      rv_text = iv_text.
+      RETURN.
+    ENDIF.
+    lv_pad = is_spec-width - lv_length.
+
+    IF printf_has_flag( iv_flags = is_spec-flags
+                        iv_flag  = '-' ) = abap_true.
+      rv_text = iv_text && space_string( lv_pad ).
+      RETURN.
+    ENDIF.
+
+    IF iv_numeric = abap_true
+        AND printf_has_flag( iv_flags = is_spec-flags
+                             iv_flag  = '0' ) = abap_true.
+      lv_prefix = ''.
+      lv_rest = iv_text.
+      IF iv_text IS NOT INITIAL.
+        lv_char = substring( val = iv_text
+                             len = 1 ).
+        IF lv_char = '-' OR lv_char = '+' OR lv_char = | |.
+          lv_prefix = lv_char.
+          IF strlen( iv_text ) > 1.
+            lv_rest = substring( val = iv_text
+                                 off = 1 ).
+          ELSE.
+            lv_rest = ''.
+          ENDIF.
+        ELSEIF strlen( iv_text ) >= 2.
+          lv_char = substring( val = iv_text
+                               len = 2 ).
+          IF lv_char = '0x' OR lv_char = '0X'.
+            lv_prefix = lv_char.
+            lv_rest = substring( val = iv_text
+                                 off = 2 ).
+          ENDIF.
+        ENDIF.
+      ENDIF.
+      rv_text = lv_prefix && zero_string( lv_pad ) && lv_rest.
+      RETURN.
+    ENDIF.
+
+    rv_text = space_string( lv_pad ) && iv_text.
+  ENDMETHOD.
+
+  METHOD space_string.
+    DO iv_count TIMES.
+      rv_text = rv_text && | |.
+    ENDDO.
+  ENDMETHOD.
+
+  METHOD printf_unsigned_text.
+    IF iv_value >= 0.
+      rv_text = integer_to_text( iv_value ).
+    ELSEIF iv_value = c_min_integer.
+      rv_text = c_min_magnitude_text.
+    ELSE.
+      rv_text = printf_decimal_subtract(
+        iv_left  = '18446744073709551616'
+        iv_right = integer_to_text( 0 - iv_value ) ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD printf_base_text.
+    DATA lv_decimal  TYPE string.
+    DATA ls_division TYPE ty_division.
+
+    lv_decimal = printf_unsigned_text( iv_value ).
+    IF lv_decimal = '0'.
+      rv_text = '0'.
+      RETURN.
+    ENDIF.
+    WHILE lv_decimal <> '0' AND lv_decimal IS NOT INITIAL.
+      ls_division = printf_decimal_divide(
+        iv_value   = lv_decimal
+        iv_divisor = iv_base ).
+      lv_decimal = ls_division-quotient.
+      rv_text = printf_hex_digit( ls_division-remainder ) && rv_text.
+    ENDWHILE.
+  ENDMETHOD.
+
+  METHOD printf_decimal_divide.
+    DATA lv_index    TYPE i.
+    DATA lv_current  TYPE i.
+    DATA lv_digit    TYPE i.
+    DATA lv_char     TYPE string.
+    DATA lv_quotient TYPE string.
+    DATA lv_started  TYPE abap_bool.
+
+    lv_current = 0.
+    DO strlen( iv_value ) TIMES.
+      lv_index = sy-index - 1.
+      lv_char = substring( val = iv_value
+                           off = lv_index
+                           len = 1 ).
+      lv_digit = lv_char.
+      lv_current = lv_current * 10 + lv_digit.
+      lv_digit = lv_current DIV iv_divisor.
+      lv_current = lv_current MOD iv_divisor.
+      IF lv_digit <> 0 OR lv_started = abap_true.
+        lv_quotient = lv_quotient && |{ lv_digit }|.
+        lv_started = abap_true.
+      ENDIF.
+    ENDDO.
+    IF lv_quotient IS INITIAL.
+      lv_quotient = '0'.
+    ENDIF.
+    rs_division-quotient = lv_quotient.
+    rs_division-remainder = lv_current.
+  ENDMETHOD.
+
+  METHOD printf_decimal_subtract.
+    DATA lv_left_index  TYPE i.
+    DATA lv_right_index TYPE i.
+    DATA lv_borrow      TYPE i.
+    DATA lv_digit       TYPE i.
+    DATA lv_sub         TYPE i.
+    DATA lv_char        TYPE string.
+    DATA lv_result      TYPE string.
+
+    lv_left_index = strlen( iv_left ).
+    lv_right_index = strlen( iv_right ).
+    WHILE lv_left_index > 0.
+      lv_char = substring( val = iv_left
+                           off = lv_left_index - 1
+                           len = 1 ).
+      lv_digit = lv_char.
+      lv_digit = lv_digit - lv_borrow.
+      IF lv_right_index > 0.
+        lv_char = substring( val = iv_right
+                             off = lv_right_index - 1
+                             len = 1 ).
+        lv_sub = lv_char.
+        lv_digit = lv_digit - lv_sub.
+        lv_right_index = lv_right_index - 1.
+      ENDIF.
+      IF lv_digit < 0.
+        lv_digit = lv_digit + 10.
+        lv_borrow = 1.
+      ELSE.
+        lv_borrow = 0.
+      ENDIF.
+      lv_result = |{ lv_digit }{ lv_result }|.
+      lv_left_index = lv_left_index - 1.
+    ENDWHILE.
+    WHILE strlen( lv_result ) > 1
+        AND substring( val = lv_result
+                       len = 1 ) = '0'.
+      lv_result = substring( val = lv_result
+                             off = 1 ).
+    ENDWHILE.
+    rv_text = lv_result.
+  ENDMETHOD.
+
+  METHOD printf_decimal_increment.
+    DATA lv_index  TYPE i.
+    DATA lv_digit  TYPE i.
+    DATA lv_char   TYPE string.
+    DATA lv_carry  TYPE abap_bool.
+    DATA lv_prefix TYPE string.
+    DATA lv_suffix TYPE string.
+
+    IF iv_value IS INITIAL.
+      rv_text = '1'.
+      RETURN.
+    ENDIF.
+    rv_text = iv_value.
+    lv_index = strlen( rv_text ).
+    lv_carry = abap_true.
+    WHILE lv_index > 0 AND lv_carry = abap_true.
+      lv_char = substring( val = rv_text
+                           off = lv_index - 1
+                           len = 1 ).
+      lv_digit = lv_char.
+      lv_digit = lv_digit + 1.
+      IF lv_digit >= 10.
+        lv_digit = 0.
+        lv_carry = abap_true.
+      ELSE.
+        lv_carry = abap_false.
+      ENDIF.
+      IF lv_index > 1.
+        lv_prefix = substring( val = rv_text
+                               len = lv_index - 1 ).
+      ELSE.
+        lv_prefix = ''.
+      ENDIF.
+      IF lv_index < strlen( rv_text ).
+        lv_suffix = substring( val = rv_text
+                               off = lv_index ).
+      ELSE.
+        lv_suffix = ''.
+      ENDIF.
+      rv_text = lv_prefix && |{ lv_digit }| && lv_suffix.
+      lv_index = lv_index - 1.
+    ENDWHILE.
+    IF lv_carry = abap_true.
+      rv_text = '1' && rv_text.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD printf_decimal_multiply.
+    DATA lv_index  TYPE i.
+    DATA lv_digit  TYPE i.
+    DATA lv_carry  TYPE i.
+    DATA lv_char   TYPE string.
+
+    lv_index = strlen( iv_value ).
+    WHILE lv_index > 0.
+      lv_char = substring( val = iv_value
+                           off = lv_index - 1
+                           len = 1 ).
+      lv_digit = lv_char.
+      lv_digit = lv_digit * iv_multiplier + lv_carry.
+      lv_carry = lv_digit DIV 10.
+      lv_digit = lv_digit MOD 10.
+      rv_text = |{ lv_digit }{ rv_text }|.
+      lv_index = lv_index - 1.
+    ENDWHILE.
+    WHILE lv_carry > 0.
+      lv_digit = lv_carry MOD 10.
+      lv_carry = lv_carry DIV 10.
+      rv_text = |{ lv_digit }{ rv_text }|.
+    ENDWHILE.
+  ENDMETHOD.
+
+  METHOD printf_group_digits.
+    DATA lv_length TYPE i.
+    DATA lv_index  TYPE i.
+
+    lv_length = strlen( iv_text ).
+    DO lv_length TIMES.
+      lv_index = sy-index - 1.
+      IF lv_index > 0 AND ( lv_length - lv_index ) MOD 3 = 0.
+        rv_text = rv_text && ','.
+      ENDIF.
+      rv_text = rv_text && substring( val = iv_text
+                                      off = lv_index
+                                      len = 1 ).
+    ENDDO.
+  ENDMETHOD.
+
+  METHOD printf_hex_digit.
+    rv_char = substring( val = c_hex_digits
+                         off = iv_value
+                         len = 1 ).
+  ENDMETHOD.
+
+  METHOD printf_format_fixed.
+    DATA ls_digits        TYPE ty_real_digits.
+    DATA lv_digits        TYPE string.
+    DATA lv_exponent      TYPE i.
+    DATA lv_round_index   TYPE i.
+    DATA lv_keep          TYPE i.
+    DATA lv_head          TYPE string.
+    DATA lv_char          TYPE string.
+    DATA lv_integer_part  TYPE string.
+    DATA lv_fraction      TYPE string.
+    DATA lv_position      TYPE i.
+    DATA lv_integer_length TYPE i.
+    DATA lv_alt           TYPE abap_bool.
+
+    ls_digits = real_to_significant_digits(
+      iv_value  = iv_value
+      iv_digits = 17 ).
+    lv_digits = ls_digits-digits.
+    lv_exponent = ls_digits-exponent.
+    lv_alt = printf_has_flag( iv_flags = is_spec-flags
+                              iv_flag  = '#' ).
+
+    lv_round_index = lv_exponent + iv_precision + 2.
+    IF lv_round_index > 0 AND lv_round_index <= strlen( lv_digits ).
+      lv_keep = lv_round_index - 1.
+      lv_char = substring( val = lv_digits
+                           off = lv_round_index - 1
+                           len = 1 ).
+      IF lv_keep = 0.
+        IF lv_char >= '5'.
+          lv_head = '1'.
+          lv_exponent = 0 - iv_precision.
+        ELSE.
+          lv_head = ''.
+        ENDIF.
+      ELSE.
+        lv_head = substring( val = lv_digits
+                             len = lv_keep ).
+        IF lv_char >= '5'.
+          lv_head = printf_decimal_increment( lv_head ).
+          IF strlen( lv_head ) > lv_keep.
+            lv_head = substring( val = lv_head
+                                 len = lv_keep ).
+            lv_exponent = lv_exponent + 1.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+    ELSEIF lv_round_index > strlen( lv_digits ).
+      lv_keep = lv_round_index - 1.
+      lv_head = lv_digits && zero_string( lv_keep - strlen( lv_digits ) ).
+    ELSE.
+      lv_head = ''.
+    ENDIF.
+
+    lv_digits = lv_head.
+
+    IF lv_exponent >= 0.
+      lv_integer_length = lv_exponent + 1.
+      IF lv_integer_length <= strlen( lv_digits ).
+        lv_integer_part = substring( val = lv_digits
+                                     len = lv_integer_length ).
+      ELSE.
+        lv_integer_part = lv_digits
+          && zero_string( lv_integer_length - strlen( lv_digits ) ).
+      ENDIF.
+    ELSE.
+      lv_integer_part = '0'.
+    ENDIF.
+
+    IF iv_precision > 0.
+      DO iv_precision TIMES.
+        lv_position = lv_exponent + sy-index + 1.
+        IF lv_position >= 1 AND lv_position <= strlen( lv_digits ).
+          lv_fraction = lv_fraction
+            && substring( val = lv_digits
+                          off = lv_position - 1
+                          len = 1 ).
+        ELSE.
+          lv_fraction = lv_fraction && '0'.
+        ENDIF.
+      ENDDO.
+    ENDIF.
+
+    IF printf_has_flag( iv_flags = is_spec-flags
+                        iv_flag  = ',' ) = abap_true.
+      lv_integer_part = printf_group_digits( lv_integer_part ).
+    ENDIF.
+
+    IF iv_precision > 0.
+      rv_text = lv_integer_part && '.' && lv_fraction.
+    ELSEIF lv_alt = abap_true.
+      rv_text = lv_integer_part && '.'.
+    ELSE.
+      rv_text = lv_integer_part.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD printf_format_scientific.
+    DATA ls_digits   TYPE ty_real_digits.
+    DATA ls_round    TYPE ty_printf_round.
+    DATA lv_digits   TYPE string.
+    DATA lv_exponent TYPE i.
+    DATA lv_keep     TYPE i.
+    DATA lv_fraction TYPE string.
+    DATA lv_exp_text TYPE string.
+    DATA lv_exp_abs  TYPE int8.
+    DATA lv_exp_sign TYPE string.
+    DATA lv_alt      TYPE abap_bool.
+
+    lv_keep = iv_precision + 1.
+    IF lv_keep > 18.
+      lv_keep = 18.
+    ENDIF.
+    ls_digits = real_to_significant_digits(
+      iv_value  = iv_value
+      iv_digits = 17 ).
+    ls_round = printf_round_digits(
+      iv_digits = ls_digits-digits
+      iv_keep   = lv_keep ).
+    lv_digits = ls_round-digits.
+    lv_exponent = ls_digits-exponent.
+    IF ls_round-overflow = abap_true.
+      lv_exponent = lv_exponent + 1.
+    ENDIF.
+    WHILE strlen( lv_digits ) < iv_precision + 1.
+      lv_digits = lv_digits && '0'.
+    ENDWHILE.
+
+    lv_alt = printf_has_flag( iv_flags = is_spec-flags
+                              iv_flag  = '#' ).
+    IF iv_precision > 0.
+      lv_fraction = substring( val = lv_digits
+                               off = 1
+                               len = iv_precision ).
+    ENDIF.
+
+    lv_exp_abs = lv_exponent.
+    IF lv_exp_abs < 0.
+      lv_exp_abs = 0 - lv_exp_abs.
+      lv_exp_sign = '-'.
+    ELSE.
+      lv_exp_sign = '+'.
+    ENDIF.
+    lv_exp_text = integer_to_text( lv_exp_abs ).
+    WHILE strlen( lv_exp_text ) < 2.
+      lv_exp_text = '0' && lv_exp_text.
+    ENDWHILE.
+
+    rv_text = substring( val = lv_digits
+                         len = 1 ).
+    IF iv_precision > 0.
+      rv_text = rv_text && '.' && lv_fraction.
+    ELSEIF lv_alt = abap_true.
+      rv_text = rv_text && '.'.
+    ENDIF.
+    IF is_spec-conversion = 'E'.
+      rv_text = rv_text && 'E' && lv_exp_sign && lv_exp_text.
+    ELSE.
+      rv_text = rv_text && 'e' && lv_exp_sign && lv_exp_text.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD printf_format_general.
+    DATA ls_digits        TYPE ty_real_digits.
+    DATA ls_round         TYPE ty_printf_round.
+    DATA lv_digits        TYPE string.
+    DATA lv_exponent      TYPE i.
+    DATA lv_precision     TYPE i.
+    DATA lv_keep          TYPE i.
+    DATA lv_fraction      TYPE string.
+    DATA lv_integer_part  TYPE string.
+    DATA lv_integer_length TYPE i.
+    DATA lv_alt           TYPE abap_bool.
+    DATA lv_exp_text      TYPE string.
+    DATA lv_exp_abs       TYPE int8.
+    DATA lv_exp_sign      TYPE string.
+
+    lv_precision = iv_precision.
+    IF lv_precision < 1.
+      lv_precision = 1.
+    ENDIF.
+    lv_alt = printf_has_flag( iv_flags = is_spec-flags
+                              iv_flag  = '#' ).
+    lv_keep = lv_precision.
+    IF lv_keep > 18.
+      lv_keep = 18.
+    ENDIF.
+
+    ls_digits = real_to_significant_digits(
+      iv_value  = iv_value
+      iv_digits = 17 ).
+    ls_round = printf_round_digits(
+      iv_digits = ls_digits-digits
+      iv_keep   = lv_keep ).
+    lv_digits = ls_round-digits.
+    lv_exponent = ls_digits-exponent.
+    IF ls_round-overflow = abap_true.
+      lv_exponent = lv_exponent + 1.
+    ENDIF.
+    WHILE strlen( lv_digits ) < lv_precision.
+      lv_digits = lv_digits && '0'.
+    ENDWHILE.
+
+    IF lv_exponent < -4 OR lv_exponent >= lv_precision.
+      IF lv_precision > 1.
+        lv_fraction = substring( val = lv_digits
+                                 off = 1
+                                 len = lv_precision - 1 ).
+        IF lv_alt = abap_false.
+          lv_fraction = strip_trailing_zeros( lv_fraction ).
+        ENDIF.
+      ELSE.
+        lv_fraction = ''.
+      ENDIF.
+      lv_exp_abs = lv_exponent.
+      IF lv_exp_abs < 0.
+        lv_exp_abs = 0 - lv_exp_abs.
+        lv_exp_sign = '-'.
+      ELSE.
+        lv_exp_sign = '+'.
+      ENDIF.
+      lv_exp_text = integer_to_text( lv_exp_abs ).
+      WHILE strlen( lv_exp_text ) < 2.
+        lv_exp_text = '0' && lv_exp_text.
+      ENDWHILE.
+      rv_text = substring( val = lv_digits
+                           len = 1 ).
+      IF lv_fraction IS NOT INITIAL OR lv_alt = abap_true.
+        rv_text = rv_text && '.' && lv_fraction.
+      ENDIF.
+      IF is_spec-conversion = 'G'.
+        rv_text = rv_text && 'E' && lv_exp_sign && lv_exp_text.
+      ELSE.
+        rv_text = rv_text && 'e' && lv_exp_sign && lv_exp_text.
+      ENDIF.
+      RETURN.
+    ENDIF.
+
+    IF lv_exponent >= 0.
+      lv_integer_length = lv_exponent + 1.
+      IF lv_integer_length <= strlen( lv_digits ).
+        lv_integer_part = substring( val = lv_digits
+                                     len = lv_integer_length ).
+        IF lv_integer_length < strlen( lv_digits ).
+          lv_fraction = substring( val = lv_digits
+                                   off = lv_integer_length ).
+        ELSE.
+          lv_fraction = ''.
+        ENDIF.
+      ELSE.
+        lv_integer_part = lv_digits
+          && zero_string( lv_integer_length - strlen( lv_digits ) ).
+        lv_fraction = ''.
+      ENDIF.
+    ELSE.
+      lv_integer_part = '0'.
+      lv_fraction = zero_string( 0 - lv_exponent - 1 ) && lv_digits.
+    ENDIF.
+
+    IF lv_alt = abap_false.
+      lv_fraction = strip_trailing_zeros( lv_fraction ).
+      IF lv_fraction IS INITIAL.
+        rv_text = lv_integer_part.
+      ELSE.
+        rv_text = lv_integer_part && '.' && lv_fraction.
+      ENDIF.
+    ELSE.
+      rv_text = lv_integer_part && '.' && lv_fraction.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD printf_round_digits.
+    DATA lv_head TYPE string.
+    DATA lv_char TYPE string.
+
+    IF iv_keep <= 0.
+      rs_round-digits = ''.
+      RETURN.
+    ENDIF.
+    IF iv_keep >= strlen( iv_digits ).
+      rs_round-digits = iv_digits
+        && zero_string( iv_keep - strlen( iv_digits ) ).
+      RETURN.
+    ENDIF.
+
+    lv_head = substring( val = iv_digits
+                         len = iv_keep ).
+    lv_char = substring( val = iv_digits
+                         off = iv_keep
+                         len = 1 ).
+    IF lv_char >= '5'.
+      lv_head = printf_decimal_increment( lv_head ).
+      IF strlen( lv_head ) > iv_keep.
+        rs_round-digits = substring( val = lv_head
+                                     len = iv_keep ).
+        rs_round-overflow = abap_true.
+        RETURN.
+      ENDIF.
+    ENDIF.
+    rs_round-digits = lv_head.
+  ENDMETHOD.
+
+  METHOD real_to_significant_digits.
+    DATA lv_abs        TYPE f.
+    DATA ls_float      TYPE zcl_sqlite_bytes=>ty_float64.
+    DATA lv_mantissa   TYPE int8.
+    DATA lv_binary_exp TYPE i.
+    DATA lv_k          TYPE i.
+    DATA lv_decimal    TYPE string.
+    DATA ls_round      TYPE ty_printf_round.
+
+    IF zcl_sqlite_bytes=>is_nan( iv_value ) = abap_true.
+      rs_digits-special = 'NaN'.
+      RETURN.
+    ENDIF.
+    IF iv_value = 0.
+      rs_digits-digits = zero_string( iv_digits ).
+      RETURN.
+    ENDIF.
+    IF iv_value < 0.
+      rs_digits-negative = abap_true.
+      lv_abs = 0 - iv_value.
+    ELSE.
+      lv_abs = iv_value.
+    ENDIF.
+    IF lv_abs > c_max_real.
+      rs_digits-special = 'Inf'.
+      RETURN.
+    ENDIF.
+
+    ls_float = zcl_sqlite_bytes=>f64_from_f( lv_abs ).
+    IF ls_float-exponent = 0.
+      lv_mantissa = ls_float-mantissa.
+      lv_binary_exp = -1074.
+    ELSE.
+      lv_mantissa = ls_float-mantissa + 4503599627370496.
+      lv_binary_exp = ls_float-exponent - 1023 - 52.
+    ENDIF.
+
+    lv_decimal = integer_to_text( lv_mantissa ).
+    IF lv_binary_exp >= 0.
+      DO lv_binary_exp TIMES.
+        lv_decimal = printf_decimal_multiply(
+          iv_value      = lv_decimal
+          iv_multiplier = 2 ).
+      ENDDO.
+      rs_digits-exponent = strlen( lv_decimal ) - 1.
+    ELSE.
+      lv_k = 0 - lv_binary_exp.
+      DO lv_k TIMES.
+        lv_decimal = printf_decimal_multiply(
+          iv_value      = lv_decimal
+          iv_multiplier = 5 ).
+      ENDDO.
+      rs_digits-exponent = strlen( lv_decimal ) - 1 - lv_k.
+    ENDIF.
+
+    ls_round = printf_round_digits(
+      iv_digits = lv_decimal
+      iv_keep   = iv_digits ).
+    rs_digits-digits = ls_round-digits.
+    IF ls_round-overflow = abap_true.
+      rs_digits-exponent = rs_digits-exponent + 1.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD function_char.
+    DATA lv_data TYPE xstring.
+    DATA lv_text TYPE string.
+    DATA lo_value TYPE REF TO zcl_sqlite_value.
+    DATA lv_code TYPE int8.
+
+    LOOP AT it_values INTO lo_value.
+      lv_code = integer_of( lo_value ).
+      IF lv_code < 0 OR lv_code > 1114111
+          OR ( lv_code >= 55296 AND lv_code <= 57343 ).
+        lv_code = 65533.
+      ENDIF.
+      lv_data = lv_data && utf8_encode_codepoint( lv_code ).
+    ENDLOOP.
+    TRY.
+        lv_text = zcl_sqlite_utf8=>decode( lv_data ).
+      CATCH cx_sy_conversion_codepage.
+        lv_text = ''.
+    ENDTRY.
+    ro_value = zcl_sqlite_value=>text( lv_text ).
+  ENDMETHOD.
+
+  METHOD function_unicode.
+    DATA lv_data TYPE xstring.
+    DATA lv_code TYPE int8.
+
+    IF io_value->is_null( ) = abap_true.
+      ro_value = zcl_sqlite_value=>null( ).
+      RETURN.
+    ENDIF.
+    IF io_value->value_type( ) = zcl_sqlite_value=>c_blob.
+      lv_data = io_value->as_blob( ).
+    ELSE.
+      TRY.
+          lv_data = zcl_sqlite_utf8=>encode( cast_to_text( io_value )->as_text( ) ).
+        CATCH cx_sy_conversion_codepage.
+          lv_data = ''.
+      ENDTRY.
+    ENDIF.
+    IF xstrlen( lv_data ) = 0.
+      ro_value = zcl_sqlite_value=>null( ).
+      RETURN.
+    ENDIF.
+    lv_code = utf8_first_codepoint( lv_data ).
+    ro_value = zcl_sqlite_value=>integer( lv_code ).
+  ENDMETHOD.
+
+  METHOD function_zeroblob.
+    DATA lv_count   TYPE int8.
+    DATA lv_count_i TYPE i.
+
+    lv_count = integer_of( io_value ).
+    IF lv_count < 0.
+      lv_count = 0.
+    ENDIF.
+    IF lv_count > c_max_blob_size.
+      raise_error( 'string or blob too big' ).
+    ENDIF.
+    lv_count_i = lv_count.
+    ro_value = zcl_sqlite_value=>blob( zero_bytes( lv_count_i ) ).
+  ENDMETHOD.
+
+  METHOD function_randomblob.
+    DATA lo_random  TYPE REF TO cl_abap_random.
+    DATA lv_count   TYPE int8.
+    DATA lv_count_i TYPE i.
+    DATA lv_data    TYPE xstring.
+    DATA lv_random  TYPE int8.
+    DATA lv_bytes   TYPE xstring.
+    DATA lv_index   TYPE i.
+    DATA lv_byte    TYPE int8.
+
+    lv_count = integer_of( io_value ).
+    IF lv_count < 1.
+      lv_count = 1.
+    ENDIF.
+    IF lv_count > c_max_random_blob_size.
+      raise_error( 'string or blob too big' ).
+    ENDIF.
+    lv_count_i = lv_count.
+    lv_data = zero_bytes( lv_count_i ).
+    TRY.
+        lo_random = cl_abap_random=>create( ).
+      CATCH cx_abap_random.
+        raise_error( 'random number generation failed' ).
+    ENDTRY.
+    lv_index = 0.
+    WHILE lv_index < lv_count_i.
+      TRY.
+          lv_random = lo_random->int( ).
+        CATCH cx_abap_random.
+          raise_error( 'random number generation failed' ).
+      ENDTRY.
+      lv_bytes = int8_to_bytes( lv_random ).
+      DO 8 TIMES.
+        IF lv_index >= lv_count_i.
+          EXIT.
+        ENDIF.
+        TRY.
+            lv_byte = zcl_sqlite_bytes=>read_u8(
+              iv_data   = lv_bytes
+              iv_offset = sy-index - 1 ).
+            lv_data = zcl_sqlite_bytes=>write_u8(
+              iv_data   = lv_data
+              iv_offset = lv_index
+              iv_value  = lv_byte ).
+          CATCH cx_sy_range_out_of_bounds cx_sy_conversion_overflow.
+            raise_error( 'random blob generation failed' ).
+        ENDTRY.
+        lv_index = lv_index + 1.
+      ENDDO.
+    ENDWHILE.
+    ro_value = zcl_sqlite_value=>blob( lv_data ).
+  ENDMETHOD.
+
+  METHOD function_like.
+    DATA lv_pattern TYPE string.
+    DATA lv_text    TYPE string.
+    DATA lv_escape  TYPE string.
+    DATA lv_match   TYPE abap_bool.
+
+    IF it_values[ 1 ]->is_null( ) = abap_true
+        OR it_values[ 2 ]->is_null( ) = abap_true.
+      ro_value = zcl_sqlite_value=>null( ).
+      RETURN.
+    ENDIF.
+    IF lines( it_values ) = 3.
+      IF it_values[ 3 ]->is_null( ) = abap_true.
+        ro_value = zcl_sqlite_value=>null( ).
+        RETURN.
+      ENDIF.
+      lv_escape = cast_to_text( it_values[ 3 ] )->as_text( ).
+      IF strlen( lv_escape ) <> 1.
+        raise_error( 'ESCAPE expression must be a single character' ).
+      ENDIF.
+    ENDIF.
+    lv_pattern = cast_to_text( it_values[ 1 ] )->as_text( ).
+    lv_text = cast_to_text( it_values[ 2 ] )->as_text( ).
+    lv_match = like_match(
+      iv_text    = lv_text
+      iv_pattern = lv_pattern
+      iv_escape  = lv_escape ).
+    ro_value = zcl_sqlite_value=>integer( bool_to_int( lv_match ) ).
+  ENDMETHOD.
+
+  METHOD function_glob.
+    DATA lv_pattern TYPE string.
+    DATA lv_text    TYPE string.
+    DATA lv_match   TYPE abap_bool.
+
+    IF it_values[ 1 ]->is_null( ) = abap_true
+        OR it_values[ 2 ]->is_null( ) = abap_true.
+      ro_value = zcl_sqlite_value=>null( ).
+      RETURN.
+    ENDIF.
+    lv_pattern = cast_to_text( it_values[ 1 ] )->as_text( ).
+    lv_text = cast_to_text( it_values[ 2 ] )->as_text( ).
+    lv_match = glob_match(
+      iv_text    = lv_text
+      iv_pattern = lv_pattern ).
+    ro_value = zcl_sqlite_value=>integer( bool_to_int( lv_match ) ).
+  ENDMETHOD.
+
+  METHOD utf8_encode_codepoint.
+    IF iv_code < 128.
+      rv_data = byte_xstring( iv_code ).
+    ELSEIF iv_code < 2048.
+      rv_data = byte_xstring( 192 + iv_code DIV 64 )
+        && byte_xstring( 128 + iv_code MOD 64 ).
+    ELSEIF iv_code < 65536.
+      rv_data = byte_xstring( 224 + iv_code DIV 4096 )
+        && byte_xstring( 128 + ( iv_code DIV 64 ) MOD 64 )
+        && byte_xstring( 128 + iv_code MOD 64 ).
+    ELSE.
+      rv_data = byte_xstring( 240 + iv_code DIV 262144 )
+        && byte_xstring( 128 + ( iv_code DIV 4096 ) MOD 64 )
+        && byte_xstring( 128 + ( iv_code DIV 64 ) MOD 64 )
+        && byte_xstring( 128 + iv_code MOD 64 ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD utf8_first_codepoint.
+    DATA lv_b1 TYPE int8.
+    DATA lv_b2 TYPE int8.
+    DATA lv_b3 TYPE int8.
+    DATA lv_b4 TYPE int8.
+
+    TRY.
+        lv_b1 = zcl_sqlite_bytes=>read_u8(
+          iv_data   = iv_data
+          iv_offset = 0 ).
+        IF lv_b1 < 128.
+          rv_code = lv_b1.
+        ELSEIF lv_b1 >= 194 AND lv_b1 <= 223 AND xstrlen( iv_data ) >= 2.
+          lv_b2 = zcl_sqlite_bytes=>read_u8(
+            iv_data   = iv_data
+            iv_offset = 1 ).
+          IF lv_b2 >= 128 AND lv_b2 <= 191.
+            rv_code = ( lv_b1 - 192 ) * 64 + ( lv_b2 - 128 ).
+          ELSE.
+            rv_code = 65533.
+          ENDIF.
+        ELSEIF lv_b1 >= 224 AND lv_b1 <= 239 AND xstrlen( iv_data ) >= 3.
+          lv_b2 = zcl_sqlite_bytes=>read_u8(
+            iv_data   = iv_data
+            iv_offset = 1 ).
+          lv_b3 = zcl_sqlite_bytes=>read_u8(
+            iv_data   = iv_data
+            iv_offset = 2 ).
+          IF lv_b2 >= 128 AND lv_b2 <= 191
+              AND lv_b3 >= 128 AND lv_b3 <= 191.
+            rv_code = ( lv_b1 - 224 ) * 4096
+              + ( lv_b2 - 128 ) * 64
+              + ( lv_b3 - 128 ).
+          ELSE.
+            rv_code = 65533.
+          ENDIF.
+        ELSEIF lv_b1 >= 240 AND lv_b1 <= 244 AND xstrlen( iv_data ) >= 4.
+          lv_b2 = zcl_sqlite_bytes=>read_u8(
+            iv_data   = iv_data
+            iv_offset = 1 ).
+          lv_b3 = zcl_sqlite_bytes=>read_u8(
+            iv_data   = iv_data
+            iv_offset = 2 ).
+          lv_b4 = zcl_sqlite_bytes=>read_u8(
+            iv_data   = iv_data
+            iv_offset = 3 ).
+          IF lv_b2 >= 128 AND lv_b2 <= 191
+              AND lv_b3 >= 128 AND lv_b3 <= 191
+              AND lv_b4 >= 128 AND lv_b4 <= 191.
+            rv_code = ( lv_b1 - 240 ) * 262144
+              + ( lv_b2 - 128 ) * 4096
+              + ( lv_b3 - 128 ) * 64
+              + ( lv_b4 - 128 ).
+          ELSE.
+            rv_code = 65533.
+          ENDIF.
+        ELSE.
+          rv_code = 65533.
+        ENDIF.
+      CATCH cx_sy_range_out_of_bounds.
+        rv_code = 65533.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD byte_xstring.
+    DATA lv_data TYPE xstring VALUE '00'.
+
+    TRY.
+        rv_data = zcl_sqlite_bytes=>write_u8(
+          iv_data   = lv_data
+          iv_offset = 0
+          iv_value  = iv_value ).
+      CATCH cx_sy_range_out_of_bounds cx_sy_conversion_overflow.
+        rv_data = ''.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD zero_bytes.
+    DO iv_count TIMES.
+      rv_data = rv_data && c_zero_byte.
+    ENDDO.
+  ENDMETHOD.
+
+  METHOD nul_text.
+    TRY.
+        rv_text = zcl_sqlite_utf8=>decode( '00' ).
+      CATCH cx_sy_conversion_codepage.
+        rv_text = ''.
+    ENDTRY.
   ENDMETHOD.
 
   METHOD evaluate_datetime_function.

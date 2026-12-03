@@ -1857,6 +1857,714 @@
       ]
     },
     {
+      "name": "functions.printf_text",
+      "database": "fixtures/small.db",
+      "sql": "SELECT\n      printf('hello %s', 'world') AS p1,\n      format('%s-%d', 'x', 7) AS p2,\n      printf('%s|%s', 'a', 'b') AS p3,\n      printf('%q', 'a''b') AS p4,\n      printf('%Q', 'a''b') AS p5,\n      printf('%w', 'a\"b') AS p6,\n      printf('%c|%c', 'abc', 65) AS p7,\n      printf('%%|%s%%', 'ok') AS p8,\n      printf('%10s|', 'ab') AS p9,\n      printf('%-10s|', 'ab') AS p10,\n      printf('%.2s', 'abcdef') AS p11,\n      printf('%*d|%.*f', 5, 42, 2, 1.5) AS p12,\n      printf('%s', 42) AS p13,\n      printf('%s', 1.5) AS p14,\n      printf('%s', x'4142') AS p15,\n      printf('%10q|', 'a''b') AS p16,\n      printf('%10Q|', 'a''b') AS p17,\n      printf('%10w|', 'a\"b') AS p18",
+      "columns": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9",
+        "p10",
+        "p11",
+        "p12",
+        "p13",
+        "p14",
+        "p15",
+        "p16",
+        "p17",
+        "p18"
+      ],
+      "rows": [
+        [
+          {
+            "type": "text",
+            "value": "hello world"
+          },
+          {
+            "type": "text",
+            "value": "x-7"
+          },
+          {
+            "type": "text",
+            "value": "a|b"
+          },
+          {
+            "type": "text",
+            "value": "a''b"
+          },
+          {
+            "type": "text",
+            "value": "'a''b'"
+          },
+          {
+            "type": "text",
+            "value": "a\"\"b"
+          },
+          {
+            "type": "text",
+            "value": "a|6"
+          },
+          {
+            "type": "text",
+            "value": "%|ok%"
+          },
+          {
+            "type": "text",
+            "value": "        ab|"
+          },
+          {
+            "type": "text",
+            "value": "ab        |"
+          },
+          {
+            "type": "text",
+            "value": "ab"
+          },
+          {
+            "type": "text",
+            "value": "   42|1.50"
+          },
+          {
+            "type": "text",
+            "value": "42"
+          },
+          {
+            "type": "text",
+            "value": "1.5"
+          },
+          {
+            "type": "text",
+            "value": "AB"
+          },
+          {
+            "type": "text",
+            "value": "      a''b|"
+          },
+          {
+            "type": "text",
+            "value": "    'a''b'|"
+          },
+          {
+            "type": "text",
+            "value": "      a\"\"b|"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "functions.printf_integer",
+      "database": "fixtures/small.db",
+      "sql": "SELECT\n      printf('%d|%i|%u', -42, 42, -1) AS p1,\n      printf('%x|%X|%o', 255, 255, 8) AS p2,\n      printf('%05d|%-5d|%+d|% d', 42, 42, 42, 42) AS p3,\n      printf('%#010x|%#05o', 255, 8) AS p4,\n      printf('%#x|%#X|%#o', 16, 16, 8) AS p5,\n      printf('%p|%#p|%#010p', 255, 255, 255) AS p6,\n      printf('%,d', 1234567) AS p7,\n      printf('%+05d|% 05d', 42, 42) AS p8,\n      printf('%.3d|%.3d', 0, -42) AS p9,\n      printf('%05.3d|', 7) AS p10,\n      printf('%08.3d|', -42) AS p11,\n      printf('%d', 42.9) AS p12,\n      printf('%d', '42.9') AS p13,\n      printf('%d', 'abc') AS p14,\n      printf('%d', x'3432') AS p15,\n      printf('%d', NULL) AS p16,\n      printf('%u', -1) AS p17,\n      printf('%x', -1) AS p18,\n      printf('%o', 8) AS p19,\n      printf('%#010x', 0) AS p20,\n      printf('%#X', 0) AS p21",
+      "columns": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9",
+        "p10",
+        "p11",
+        "p12",
+        "p13",
+        "p14",
+        "p15",
+        "p16",
+        "p17",
+        "p18",
+        "p19",
+        "p20",
+        "p21"
+      ],
+      "rows": [
+        [
+          {
+            "type": "text",
+            "value": "-42|42|18446744073709551615"
+          },
+          {
+            "type": "text",
+            "value": "ff|FF|10"
+          },
+          {
+            "type": "text",
+            "value": "00042|42   |+42| 42"
+          },
+          {
+            "type": "text",
+            "value": "0x00000000ff|000010"
+          },
+          {
+            "type": "text",
+            "value": "0x10|0X10|010"
+          },
+          {
+            "type": "text",
+            "value": "FF|0xFF|0x00000000FF"
+          },
+          {
+            "type": "text",
+            "value": "1,234,567"
+          },
+          {
+            "type": "text",
+            "value": "+0042| 0042"
+          },
+          {
+            "type": "text",
+            "value": "000|-042"
+          },
+          {
+            "type": "text",
+            "value": "00007|"
+          },
+          {
+            "type": "text",
+            "value": "-0000042|"
+          },
+          {
+            "type": "text",
+            "value": "42"
+          },
+          {
+            "type": "text",
+            "value": "42"
+          },
+          {
+            "type": "text",
+            "value": "0"
+          },
+          {
+            "type": "text",
+            "value": "42"
+          },
+          {
+            "type": "text",
+            "value": "0"
+          },
+          {
+            "type": "text",
+            "value": "18446744073709551615"
+          },
+          {
+            "type": "text",
+            "value": "ffffffffffffffff"
+          },
+          {
+            "type": "text",
+            "value": "10"
+          },
+          {
+            "type": "text",
+            "value": "0000000000"
+          },
+          {
+            "type": "text",
+            "value": "0"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "functions.printf_real",
+      "database": "fixtures/small.db",
+      "sql": "SELECT\n      printf('%.2f|%8.3f|%-8.2f', 1.5, 2.25, 3.5) AS p1,\n      printf('%e|%E', 1234.5, 0.000123) AS p2,\n      printf('%g|%G|%.3g', 1234.5, 0.000123, 1234.5) AS p3,\n      printf('%.0f|%.0f|%.0f', 1.5, 2.5, 3.5) AS p4,\n      printf('%.2f|%.2f', 1.005, 2.675) AS p5,\n      printf('%.1f|%.1f|%.2f|%.2f', 0.15, 0.35, 0.015, 0.095) AS p6,\n      printf('%g|%g|%g', 1000000.0, 0.00001, 0.0001) AS p7,\n      printf('%#.3g|%#.3g|%#.3g', 1.0, 100.0, 0.0) AS p8,\n      printf('%f|%e|%g', 0.0, 0.0, 0.0) AS p9,\n      printf('%f|%e|%g', 1000000.0, 1000000.0, 1000000.0) AS p10,\n      printf('%f|%e|%g', 0.000001, 0.000001, 0.000001) AS p11,\n      printf('%g|%g|%g', 999999.0, 999999.9, 1000000.0) AS p12,\n      printf('%.3g|%.3g|%.3g', 999.9, 999.99, 999.999) AS p13,\n      printf('%.3e|%.3e', 9.9999, 99.999) AS p14,\n      printf('%.0f|%.0f', 0.4, 0.6) AS p15,\n      printf('%.0f|%.0f', -0.4, -0.6) AS p16,\n      printf('%.0f|%.0f', 0.5, -0.5) AS p17,\n      printf('%08.3f|', -1.5) AS p18,\n      printf('%+08.3f|', 1.5) AS p19,\n      printf('X% 08.3f|', 1.5) AS p20,\n      printf('%08g|', 1.5) AS p21,\n      printf('%f|%e|%g', NULL, NULL, NULL) AS p22,\n      printf('%.2f', '1.25') AS p23,\n      printf('%.2f', 'abc') AS p24,\n      printf('%#.0f|%#.0e|%#.0g', 1.0, 1.0, 1.0) AS p25",
+      "columns": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9",
+        "p10",
+        "p11",
+        "p12",
+        "p13",
+        "p14",
+        "p15",
+        "p16",
+        "p17",
+        "p18",
+        "p19",
+        "p20",
+        "p21",
+        "p22",
+        "p23",
+        "p24",
+        "p25"
+      ],
+      "rows": [
+        [
+          {
+            "type": "text",
+            "value": "1.50|   2.250|3.50    "
+          },
+          {
+            "type": "text",
+            "value": "1.234500e+03|1.230000E-04"
+          },
+          {
+            "type": "text",
+            "value": "1234.5|0.000123|1.23e+03"
+          },
+          {
+            "type": "text",
+            "value": "2|3|4"
+          },
+          {
+            "type": "text",
+            "value": "1.00|2.67"
+          },
+          {
+            "type": "text",
+            "value": "0.1|0.3|0.01|0.10"
+          },
+          {
+            "type": "text",
+            "value": "1e+06|1e-05|0.0001"
+          },
+          {
+            "type": "text",
+            "value": "1.00|100.|0.00"
+          },
+          {
+            "type": "text",
+            "value": "0.000000|0.000000e+00|0"
+          },
+          {
+            "type": "text",
+            "value": "1000000.000000|1.000000e+06|1e+06"
+          },
+          {
+            "type": "text",
+            "value": "0.000001|1.000000e-06|1e-06"
+          },
+          {
+            "type": "text",
+            "value": "999999|1e+06|1e+06"
+          },
+          {
+            "type": "text",
+            "value": "1e+03|1e+03|1e+03"
+          },
+          {
+            "type": "text",
+            "value": "1.000e+01|1.000e+02"
+          },
+          {
+            "type": "text",
+            "value": "0|1"
+          },
+          {
+            "type": "text",
+            "value": "-0|-1"
+          },
+          {
+            "type": "text",
+            "value": "1|-1"
+          },
+          {
+            "type": "text",
+            "value": "-001.500|"
+          },
+          {
+            "type": "text",
+            "value": "+001.500|"
+          },
+          {
+            "type": "text",
+            "value": "X 001.500|"
+          },
+          {
+            "type": "text",
+            "value": "000001.5|"
+          },
+          {
+            "type": "text",
+            "value": "0.000000|0.000000e+00|0"
+          },
+          {
+            "type": "text",
+            "value": "1.25"
+          },
+          {
+            "type": "text",
+            "value": "0.00"
+          },
+          {
+            "type": "text",
+            "value": "1.|1.e+00|1."
+          }
+        ]
+      ]
+    },
+    {
+      "name": "functions.printf_edge",
+      "database": "fixtures/small.db",
+      "sql": "SELECT\n      printf() AS p1,\n      printf(NULL) AS p2,\n      printf('%s', NULL) AS p3,\n      printf('%q', NULL) AS p4,\n      printf('%Q', NULL) AS p5,\n      printf('%s%s', 'a') AS p6,\n      printf('%d %d', 1) AS p7,\n      printf('%y', 1) AS p8,\n      printf('%F', 1.5) AS p9,\n      printf('%') AS p10,\n      printf('abc%') AS p11,\n      printf('%10.4s', 'abcdefgh') AS p12,\n      printf('%05s', 'ab') AS p13,\n      printf('%c', 65) AS p14,\n      printf('%c', 0) AS p15",
+      "columns": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9",
+        "p10",
+        "p11",
+        "p12",
+        "p13",
+        "p14",
+        "p15"
+      ],
+      "rows": [
+        [
+          {
+            "type": "null"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "text",
+            "value": ""
+          },
+          {
+            "type": "text",
+            "value": "(NULL)"
+          },
+          {
+            "type": "text",
+            "value": "NULL"
+          },
+          {
+            "type": "text",
+            "value": "a"
+          },
+          {
+            "type": "text",
+            "value": "1 0"
+          },
+          {
+            "type": "text",
+            "value": ""
+          },
+          {
+            "type": "text",
+            "value": ""
+          },
+          {
+            "type": "text",
+            "value": "%"
+          },
+          {
+            "type": "text",
+            "value": "abc%"
+          },
+          {
+            "type": "text",
+            "value": "      abcd"
+          },
+          {
+            "type": "text",
+            "value": "   ab"
+          },
+          {
+            "type": "text",
+            "value": "6"
+          },
+          {
+            "type": "text",
+            "value": "0"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "functions.char_unicode",
+      "database": "fixtures/small.db",
+      "sql": "SELECT\n      char(65, 66, 67) AS p1,\n      char(0x1F600) AS p2,\n      char(0x4E2D) AS p3,\n      char(0xE9) AS p4,\n      char() AS p5,\n      hex(char(-1)) AS p6,\n      hex(char(0x110000)) AS p7,\n      hex(char(0x1F600)) AS p8,\n      hex(char(0xE9)) AS p9,\n      unicode('A') AS p10,\n      unicode(char(0xE9)) AS p11,\n      unicode(char(0x1F600)) AS p12,\n      unicode('') AS p13,\n      unicode(NULL) AS p14,\n      unicode(65) AS p15,\n      unicode(1.5) AS p16,\n      unicode(x'41') AS p17,\n      unicode(x'FF') AS p18",
+      "columns": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9",
+        "p10",
+        "p11",
+        "p12",
+        "p13",
+        "p14",
+        "p15",
+        "p16",
+        "p17",
+        "p18"
+      ],
+      "rows": [
+        [
+          {
+            "type": "text",
+            "value": "ABC"
+          },
+          {
+            "type": "text",
+            "value": "😀"
+          },
+          {
+            "type": "text",
+            "value": "中"
+          },
+          {
+            "type": "text",
+            "value": "é"
+          },
+          {
+            "type": "text",
+            "value": ""
+          },
+          {
+            "type": "text",
+            "value": "EFBFBD"
+          },
+          {
+            "type": "text",
+            "value": "EFBFBD"
+          },
+          {
+            "type": "text",
+            "value": "F09F9880"
+          },
+          {
+            "type": "text",
+            "value": "C3A9"
+          },
+          {
+            "type": "integer",
+            "value": "65"
+          },
+          {
+            "type": "integer",
+            "value": "233"
+          },
+          {
+            "type": "integer",
+            "value": "128512"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "integer",
+            "value": "54"
+          },
+          {
+            "type": "integer",
+            "value": "49"
+          },
+          {
+            "type": "integer",
+            "value": "65"
+          },
+          {
+            "type": "integer",
+            "value": "65533"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "functions.blob_functions",
+      "database": "fixtures/small.db",
+      "sql": "SELECT\n      hex(zeroblob(0)) AS p1,\n      hex(zeroblob(3)) AS p2,\n      hex(zeroblob(-1)) AS p3,\n      hex(zeroblob(NULL)) AS p4,\n      typeof(zeroblob(3)) AS p5,\n      length(zeroblob(3)) AS p6,\n      length(randomblob(0)) AS p7,\n      length(randomblob(-1)) AS p8,\n      length(randomblob(5)) AS p9,\n      typeof(randomblob(5)) AS p10,\n      length(randomblob(NULL)) AS p11,\n      length(hex(randomblob(3))) AS p12",
+      "columns": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9",
+        "p10",
+        "p11",
+        "p12"
+      ],
+      "rows": [
+        [
+          {
+            "type": "text",
+            "value": ""
+          },
+          {
+            "type": "text",
+            "value": "000000"
+          },
+          {
+            "type": "text",
+            "value": ""
+          },
+          {
+            "type": "text",
+            "value": ""
+          },
+          {
+            "type": "text",
+            "value": "blob"
+          },
+          {
+            "type": "integer",
+            "value": "3"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "integer",
+            "value": "5"
+          },
+          {
+            "type": "text",
+            "value": "blob"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "integer",
+            "value": "6"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "functions.pattern_functions",
+      "database": "fixtures/small.db",
+      "sql": "SELECT\n      like('a%', 'abc') AS p1,\n      like('A%', 'abc') AS p2,\n      like('a_c', 'abc') AS p3,\n      like('%', '') AS p4,\n      like('', '') AS p5,\n      like(NULL, 'abc') AS p6,\n      like('a%', NULL) AS p7,\n      like('a!%', 'a%', '!') AS p8,\n      like('a!%', 'ab', '!') AS p9,\n      like('a%', 'abc', NULL) AS p10,\n      glob('a*', 'abc') AS p11,\n      glob('A*', 'abc') AS p12,\n      glob('a?c', 'abc') AS p13,\n      glob('a[bc]c', 'abc') AS p14,\n      glob('a[^b]c', 'abc') AS p15,\n      glob('*', '') AS p16,\n      glob('', '') AS p17,\n      glob(NULL, 'abc') AS p18,\n      glob('a*', NULL) AS p19",
+      "columns": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9",
+        "p10",
+        "p11",
+        "p12",
+        "p13",
+        "p14",
+        "p15",
+        "p16",
+        "p17",
+        "p18",
+        "p19"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      ]
+    },
+    {
       "name": "ordering.multi_key",
       "database": "fixtures/ordering.db",
       "sql": "SELECT id, grp, val FROM ordering ORDER BY grp, val, id",

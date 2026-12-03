@@ -30,6 +30,13 @@ CLASS ltcl_expr_eval DEFINITION FINAL FOR TESTING
     METHODS date_time_modifiers FOR TESTING RAISING zcx_sqlite_error.
     METHODS date_time_formatting FOR TESTING RAISING zcx_sqlite_error.
     METHODS date_time_errors FOR TESTING RAISING zcx_sqlite_error.
+    METHODS printf_text FOR TESTING RAISING zcx_sqlite_error.
+    METHODS printf_integer FOR TESTING RAISING zcx_sqlite_error.
+    METHODS printf_real FOR TESTING RAISING zcx_sqlite_error.
+    METHODS printf_edge FOR TESTING RAISING zcx_sqlite_error.
+    METHODS char_unicode FOR TESTING RAISING zcx_sqlite_error.
+    METHODS blob_functions FOR TESTING RAISING zcx_sqlite_error.
+    METHODS pattern_functions FOR TESTING RAISING zcx_sqlite_error.
 
     METHODS assert_integer
       IMPORTING iv_sql      TYPE string
@@ -748,6 +755,198 @@ CLASS ltcl_expr_eval IMPLEMENTATION.
     assert_null( 'SELECT strftime(NULL, ''2024-02-29'')' ).
     assert_null( 'SELECT strftime(''%Y'', NULL)' ).
     assert_null( 'SELECT date(NULL)' ).
+  ENDMETHOD.
+
+  METHOD printf_text.
+    assert_text( iv_sql      = 'SELECT printf(''hello %s'', ''world'')'
+                 iv_expected = 'hello world' ).
+    assert_text( iv_sql      = 'SELECT format(''%s-%d'', ''x'', 7)'
+                 iv_expected = 'x-7' ).
+    assert_text( iv_sql      = 'SELECT printf(''%q|%Q|%w'', ''a''''b'', ''a''''b'', ''a"b'')'
+                 iv_expected = 'a''''b|''a''''b''|a""b' ).
+    assert_text( iv_sql      = 'SELECT printf(''%c|%c'', ''abc'', 65)'
+                 iv_expected = 'a|6' ).
+    assert_text( iv_sql      = 'SELECT printf(''%*d|%.*f'', 5, 42, 2, 1.5)'
+                 iv_expected = '   42|1.50' ).
+    assert_text( iv_sql      = 'SELECT hex(printf(''%s'', char(0x1F600)))'
+                 iv_expected = 'F09F9880' ).
+    assert_text( iv_sql      = 'SELECT printf(''%s%s'', ''a'')'
+                 iv_expected = 'a' ).
+    assert_text( iv_sql      = 'SELECT printf(''%d %d'', 1)'
+                 iv_expected = '1 0' ).
+  ENDMETHOD.
+
+  METHOD printf_integer.
+    assert_text( iv_sql      = 'SELECT printf(''%d|%i|%u'', -42, 42, -1)'
+                 iv_expected = '-42|42|18446744073709551615' ).
+    assert_text( iv_sql      = 'SELECT printf(''%x|%X|%o'', 255, 255, 8)'
+                 iv_expected = 'ff|FF|10' ).
+    assert_text( iv_sql      = 'SELECT printf(''%#010x|%#05o'', 255, 8)'
+                 iv_expected = '0x00000000ff|000010' ).
+    assert_text( iv_sql      = 'SELECT printf(''%+05d|% 05d'', 42, 42)'
+                 iv_expected = '+0042| 0042' ).
+    assert_text( iv_sql      = 'SELECT printf(''%,d'', 1234567)'
+                 iv_expected = '1,234,567' ).
+    assert_text( iv_sql      = 'SELECT printf(''%#x|%#X|%#o'', 16, 16, 8)'
+                 iv_expected = '0x10|0X10|010' ).
+    assert_text( iv_sql      = 'SELECT printf(''%p|%#p|%#010p'', 255, 255, 255)'
+                 iv_expected = 'FF|0xFF|0x00000000FF' ).
+    assert_text( iv_sql      = 'SELECT printf(''%05.3d|'', 7)'
+                 iv_expected = '00007|' ).
+    assert_text( iv_sql      = 'SELECT printf(''%08.3d|'', -42)'
+                 iv_expected = '-0000042|' ).
+  ENDMETHOD.
+
+  METHOD printf_real.
+    assert_text( iv_sql      = 'SELECT printf(''%.2f|%.0f|%e|%g'', 2.675, 2.5, 1234.5, 0.000123)'
+                 iv_expected = '2.67|3|1.234500e+03|0.000123' ).
+    assert_text( iv_sql      = 'SELECT printf(''%.1f|%.1f|%.2f|%.2f'', 0.15, 0.35, 0.015, 0.095)'
+                 iv_expected = '0.1|0.3|0.01|0.10' ).
+    assert_text( iv_sql      = 'SELECT printf(''%.2f|%.2f'', 1.005, 2.675)'
+                 iv_expected = '1.00|2.67' ).
+    assert_text( iv_sql      = 'SELECT printf(''%g|%g|%g'', 1000000.0, 0.00001, 0.0001)'
+                 iv_expected = '1e+06|1e-05|0.0001' ).
+    assert_text( iv_sql      = 'SELECT printf(''%#.3g|%#.3g|%#.3g'', 1.0, 100.0, 0.0)'
+                 iv_expected = '1.00|100.|0.00' ).
+    assert_text( iv_sql      = 'SELECT printf(''%f|%e|%g'', 0.0, 0.0, 0.0)'
+                 iv_expected = '0.000000|0.000000e+00|0' ).
+    assert_text( iv_sql      = 'SELECT printf(''%f|%e|%g'', 1000000.0, 1000000.0, 1000000.0)'
+                 iv_expected = '1000000.000000|1.000000e+06|1e+06' ).
+    assert_text( iv_sql      = 'SELECT printf(''%f|%e|%g'', 0.000001, 0.000001, 0.000001)'
+                 iv_expected = '0.000001|1.000000e-06|1e-06' ).
+    assert_text( iv_sql      = 'SELECT printf(''%g|%g|%g'', 999999.0, 999999.9, 1000000.0)'
+                 iv_expected = '999999|1e+06|1e+06' ).
+    assert_text( iv_sql      = 'SELECT printf(''%.3g|%.3g|%.3g'', 999.9, 999.99, 999.999)'
+                 iv_expected = '1e+03|1e+03|1e+03' ).
+    assert_text( iv_sql      = 'SELECT printf(''%.3e|%.3e'', 9.9999, 99.999)'
+                 iv_expected = '1.000e+01|1.000e+02' ).
+    assert_text( iv_sql      = 'SELECT printf(''%.0f|%.0f'', -0.4, -0.6)'
+                 iv_expected = '-0|-1' ).
+    assert_text( iv_sql      = 'SELECT printf(''%.0f|%.0f'', 0.5, -0.5)'
+                 iv_expected = '1|-1' ).
+    assert_text( iv_sql      = 'SELECT printf(''%08.3f|'', -1.5)'
+                 iv_expected = '-001.500|' ).
+    assert_text( iv_sql      = 'SELECT printf(''%+08.3f|'', 1.5)'
+                 iv_expected = '+001.500|' ).
+    assert_text( iv_sql      = 'SELECT printf(''X% 08.3f|'', 1.5)'
+                 iv_expected = 'X 001.500|' ).
+    assert_text( iv_sql      = 'SELECT printf(''%08g|'', 1.5)'
+                 iv_expected = '000001.5|' ).
+  ENDMETHOD.
+
+  METHOD printf_edge.
+    assert_null( 'SELECT printf()' ).
+    assert_null( 'SELECT printf(NULL)' ).
+    assert_text( iv_sql      = 'SELECT printf(''%s'', NULL)'
+                 iv_expected = '' ).
+    assert_text( iv_sql      = 'SELECT printf(''%d'', NULL)'
+                 iv_expected = '0' ).
+    assert_text( iv_sql      = 'SELECT printf(''%q'', NULL)'
+                 iv_expected = '(NULL)' ).
+    assert_text( iv_sql      = 'SELECT printf(''%Q'', NULL)'
+                 iv_expected = 'NULL' ).
+    assert_text( iv_sql      = 'SELECT printf(''%y'', 1)'
+                 iv_expected = '' ).
+    assert_text( iv_sql      = 'SELECT printf(''%F'', 1.5)'
+                 iv_expected = '' ).
+    assert_text( iv_sql      = 'SELECT printf(''%d'', 42.9)'
+                 iv_expected = '42' ).
+    assert_text( iv_sql      = 'SELECT printf(''%d'', ''42.9'')'
+                 iv_expected = '42' ).
+    assert_text( iv_sql      = 'SELECT printf(''%d'', ''abc'')'
+                 iv_expected = '0' ).
+    assert_text( iv_sql      = 'SELECT printf(''%d'', x''3432'')'
+                 iv_expected = '42' ).
+    assert_text( iv_sql      = 'SELECT printf(''%s'', 42)'
+                 iv_expected = '42' ).
+    assert_text( iv_sql      = 'SELECT printf(''%s'', 1.5)'
+                 iv_expected = '1.5' ).
+    assert_text( iv_sql      = 'SELECT printf(''%c'', 65)'
+                 iv_expected = '6' ).
+  ENDMETHOD.
+
+  METHOD char_unicode.
+    assert_text( iv_sql      = 'SELECT char(65, 66, 67)'
+                 iv_expected = 'ABC' ).
+    assert_text( iv_sql      = 'SELECT hex(char(0x1F600))'
+                 iv_expected = 'F09F9880' ).
+    assert_text( iv_sql      = 'SELECT hex(char(0x4E2D))'
+                 iv_expected = 'E4B8AD' ).
+    assert_text( iv_sql      = 'SELECT char()'
+                 iv_expected = '' ).
+    assert_text( iv_sql      = 'SELECT hex(char(-1))'
+                 iv_expected = 'EFBFBD' ).
+    assert_integer( iv_sql      = 'SELECT unicode(''A'')'
+                    iv_expected = 65 ).
+    assert_integer( iv_sql      = 'SELECT unicode(char(0x1F600))'
+                    iv_expected = 128512 ).
+    assert_integer( iv_sql      = 'SELECT unicode(x''FF'')'
+                    iv_expected = 65533 ).
+    assert_integer( iv_sql      = 'SELECT unicode(65)'
+                    iv_expected = 54 ).
+    assert_integer( iv_sql      = 'SELECT unicode(1.5)'
+                    iv_expected = 49 ).
+    assert_null( 'SELECT unicode('''')' ).
+    assert_null( 'SELECT unicode(NULL)' ).
+  ENDMETHOD.
+
+  METHOD blob_functions.
+    DATA lv_empty TYPE xstring.
+
+    assert_text( iv_sql      = 'SELECT hex(zeroblob(3))'
+                 iv_expected = '000000' ).
+    assert_integer( iv_sql      = 'SELECT length(zeroblob(3))'
+                    iv_expected = 3 ).
+    assert_text( iv_sql      = 'SELECT typeof(zeroblob(3))'
+                 iv_expected = 'blob' ).
+    assert_blob( iv_sql      = 'SELECT zeroblob(-1)'
+                 iv_expected = lv_empty ).
+    assert_blob( iv_sql      = 'SELECT zeroblob(NULL)'
+                 iv_expected = lv_empty ).
+    assert_integer( iv_sql      = 'SELECT length(randomblob(0))'
+                    iv_expected = 1 ).
+    assert_integer( iv_sql      = 'SELECT length(randomblob(-1))'
+                    iv_expected = 1 ).
+    assert_integer( iv_sql      = 'SELECT length(randomblob(5))'
+                    iv_expected = 5 ).
+    assert_text( iv_sql      = 'SELECT typeof(randomblob(5))'
+                 iv_expected = 'blob' ).
+    assert_integer( iv_sql      = 'SELECT length(randomblob(NULL))'
+                    iv_expected = 1 ).
+    assert_integer( iv_sql      = 'SELECT length(hex(randomblob(3)))'
+                    iv_expected = 6 ).
+  ENDMETHOD.
+
+  METHOD pattern_functions.
+    assert_integer( iv_sql      = 'SELECT like(''a%'', ''abc'')'
+                    iv_expected = 1 ).
+    assert_integer( iv_sql      = 'SELECT like(''A%'', ''abc'')'
+                    iv_expected = 1 ).
+    assert_integer( iv_sql      = 'SELECT like(''a_c'', ''abc'')'
+                    iv_expected = 1 ).
+    assert_integer( iv_sql      = 'SELECT like(''a!%'', ''a%'', ''!'')'
+                    iv_expected = 1 ).
+    assert_integer( iv_sql      = 'SELECT like(''a!%'', ''ab'', ''!'')'
+                    iv_expected = 0 ).
+    assert_null( 'SELECT like(NULL, ''abc'')' ).
+    assert_null( 'SELECT like(''a%'', NULL)' ).
+    assert_null( 'SELECT like(''a%'', ''abc'', NULL)' ).
+    assert_integer( iv_sql      = 'SELECT glob(''a*'', ''abc'')'
+                    iv_expected = 1 ).
+    assert_integer( iv_sql      = 'SELECT glob(''A*'', ''abc'')'
+                    iv_expected = 0 ).
+    assert_integer( iv_sql      = 'SELECT glob(''a?c'', ''abc'')'
+                    iv_expected = 1 ).
+    assert_integer( iv_sql      = 'SELECT glob(''a[bc]c'', ''abc'')'
+                    iv_expected = 1 ).
+    assert_integer( iv_sql      = 'SELECT glob(''a[^b]c'', ''abc'')'
+                    iv_expected = 0 ).
+    assert_integer( iv_sql      = 'SELECT glob(''*'', '''')'
+                    iv_expected = 1 ).
+    assert_integer( iv_sql      = 'SELECT glob('''', '''')'
+                    iv_expected = 1 ).
+    assert_null( 'SELECT glob(NULL, ''abc'')' ).
+    assert_null( 'SELECT glob(''a*'', NULL)' ).
   ENDMETHOD.
 
   METHOD assert_integer.
