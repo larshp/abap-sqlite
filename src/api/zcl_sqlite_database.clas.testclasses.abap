@@ -33,6 +33,8 @@ CLASS ltcl_database DEFINITION FINAL FOR TESTING
     METHODS compound_selects FOR TESTING RAISING zcx_sqlite_error.
     METHODS ctes FOR TESTING RAISING zcx_sqlite_error.
     METHODS alter_table FOR TESTING RAISING zcx_sqlite_error.
+    METHODS pragmas FOR TESTING RAISING zcx_sqlite_error.
+    METHODS pragma_page_size FOR TESTING RAISING zcx_sqlite_error.
 
     TYPES: BEGIN OF ty_abap_row,
              id      TYPE i,
@@ -4427,6 +4429,345 @@ CLASS ltcl_database IMPLEMENTATION.
       act = count_rows( io_database = lo_database iv_sql = 'SELECT * FROM wr2' )
       exp = 1
       msg = 'ALTER TABLE survives reopen' ).
+    lo_database->close( ).
+    lo_vfs->zif_sqlite_vfs~delete( lv_name ).
+  ENDMETHOD.
+
+  METHOD pragmas.
+    DATA lo_vfs      TYPE REF TO zcl_sqlite_vfs_table.
+    DATA lo_database TYPE REF TO zcl_sqlite_database.
+    DATA rs_result   TYPE zcl_sqlite_database=>ty_result.
+    DATA ls_row      TYPE zcl_sqlite_record=>ty_values.
+    DATA lo_value    TYPE REF TO zcl_sqlite_value.
+    DATA lv_name     TYPE string.
+
+    lv_name = 'test/m7_13_pragmas.db'.
+    lo_vfs = NEW zcl_sqlite_vfs_table( ).
+    lo_vfs->zif_sqlite_vfs~delete( lv_name ).
+
+    lo_database = zcl_sqlite_database=>open( lv_name ).
+    lo_database->execute(
+      'CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT NOT NULL,' &&
+      ' qty INTEGER DEFAULT (1 + 2), label TEXT DEFAULT (lower(''MiXeD'')))' ).
+    lo_database->execute( 'CREATE INDEX t_name ON t(name)' ).
+    lo_database->execute( 'CREATE UNIQUE INDEX t_qty ON t(qty)' ).
+    lo_database->execute( 'CREATE INDEX t_name_qty ON t(name, qty)' ).
+
+    rs_result = lo_database->query( 'PRAGMA table_info(t)' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lines( rs_result-columns )
+      exp = 6
+      msg = 'table_info columns' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lines( rs_result-rows )
+      exp = 4
+      msg = 'table_info rows' ).
+
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 0
+      msg = 'table_info id cid' ).
+    READ TABLE ls_row INTO lo_value INDEX 2.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_text( )
+      exp = 'id'
+      msg = 'table_info id name' ).
+    READ TABLE ls_row INTO lo_value INDEX 3.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_text( )
+      exp = 'INTEGER'
+      msg = 'table_info id type' ).
+    READ TABLE ls_row INTO lo_value INDEX 4.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 0
+      msg = 'table_info id notnull' ).
+    READ TABLE ls_row INTO lo_value INDEX 5.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->is_null( )
+      exp = abap_true
+      msg = 'table_info id no default' ).
+    READ TABLE ls_row INTO lo_value INDEX 6.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 1
+      msg = 'table_info id pk' ).
+
+    READ TABLE rs_result-rows INTO ls_row INDEX 2.
+    READ TABLE ls_row INTO lo_value INDEX 4.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 1
+      msg = 'table_info name notnull' ).
+
+    READ TABLE rs_result-rows INTO ls_row INDEX 3.
+    READ TABLE ls_row INTO lo_value INDEX 5.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_text( )
+      exp = '1 + 2'
+      msg = 'table_info default expression' ).
+
+    READ TABLE rs_result-rows INTO ls_row INDEX 4.
+    READ TABLE ls_row INTO lo_value INDEX 5.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_text( )
+      exp = 'lower(''MiXeD'')'
+      msg = 'table_info function default' ).
+
+    rs_result = lo_database->query( 'PRAGMA table_info = t' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lines( rs_result-rows )
+      exp = 4
+      msg = 'table_info equals syntax' ).
+    rs_result = lo_database->query( 'PRAGMA table_info(''t'')' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lines( rs_result-rows )
+      exp = 4
+      msg = 'table_info quoted name' ).
+    rs_result = lo_database->query( 'PRAGMA table_info(missing)' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lines( rs_result-columns )
+      exp = 6
+      msg = 'table_info missing columns' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lines( rs_result-rows )
+      exp = 0
+      msg = 'table_info missing rows' ).
+
+    rs_result = lo_database->query( 'PRAGMA table_info(sqlite_schema)' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lines( rs_result-rows )
+      exp = 5
+      msg = 'table_info sqlite_schema' ).
+
+    rs_result = lo_database->query( 'PRAGMA index_list(t)' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lines( rs_result-columns )
+      exp = 5
+      msg = 'index_list columns' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lines( rs_result-rows )
+      exp = 3
+      msg = 'index_list rows' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 2.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_text( )
+      exp = 't_name_qty'
+      msg = 'index_list creation order' ).
+    READ TABLE ls_row INTO lo_value INDEX 3.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 0
+      msg = 'index_list unique' ).
+    READ TABLE ls_row INTO lo_value INDEX 4.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_text( )
+      exp = 'c'
+      msg = 'index_list origin' ).
+    READ TABLE ls_row INTO lo_value INDEX 5.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 0
+      msg = 'index_list partial' ).
+
+    READ TABLE rs_result-rows INTO ls_row INDEX 2.
+    READ TABLE ls_row INTO lo_value INDEX 3.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 1
+      msg = 'index_list unique flag' ).
+
+    rs_result = lo_database->query( 'PRAGMA index_info(t_name_qty)' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lines( rs_result-columns )
+      exp = 3
+      msg = 'index_info columns' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lines( rs_result-rows )
+      exp = 2
+      msg = 'index_info rows' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 2.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 1
+      msg = 'index_info first cid' ).
+    READ TABLE ls_row INTO lo_value INDEX 3.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_text( )
+      exp = 'name'
+      msg = 'index_info first name' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 2.
+    READ TABLE ls_row INTO lo_value INDEX 2.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 2
+      msg = 'index_info second cid' ).
+
+    rs_result = lo_database->query( 'PRAGMA page_count' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = boolc( lo_value->as_integer( ) >= 2 )
+      exp = abap_true
+      msg = 'page_count' ).
+    rs_result = lo_database->query( 'PRAGMA freelist_count' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 0
+      msg = 'freelist_count' ).
+
+    lo_database->execute( 'PRAGMA user_version = 42' ).
+    rs_result = lo_database->query( 'PRAGMA user_version' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 42
+      msg = 'user_version setter' ).
+    lo_database->execute( 'PRAGMA user_version = -1' ).
+    rs_result = lo_database->query( 'PRAGMA user_version' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = -1
+      msg = 'user_version negative' ).
+    lo_database->execute( 'PRAGMA user_version = 2147483648' ).
+    rs_result = lo_database->query( 'PRAGMA user_version' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 0
+      msg = 'user_version out of range' ).
+
+    lo_database->execute( 'PRAGMA application_id = -5' ).
+    rs_result = lo_database->query( 'PRAGMA application_id' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = -5
+      msg = 'application_id setter' ).
+
+    lo_database->execute( 'PRAGMA user_version = 7' ).
+    lo_database->execute( 'PRAGMA application_id = 12345' ).
+    lo_database->close( ).
+    lo_database = zcl_sqlite_database=>open( lv_name ).
+    rs_result = lo_database->query( 'PRAGMA user_version' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 7
+      msg = 'user_version survives reopen' ).
+    rs_result = lo_database->query( 'PRAGMA application_id' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 12345
+      msg = 'application_id survives reopen' ).
+
+    lo_database->execute( 'PRAGMA page_size = 8192' ).
+    rs_result = lo_database->query( 'PRAGMA page_size' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 4096
+      msg = 'page_size is fixed after tables exist' ).
+
+    lo_database->close( ).
+    lo_vfs->zif_sqlite_vfs~delete( lv_name ).
+  ENDMETHOD.
+
+  METHOD pragma_page_size.
+    DATA lo_vfs      TYPE REF TO zcl_sqlite_vfs_table.
+    DATA lo_database TYPE REF TO zcl_sqlite_database.
+    DATA rs_result   TYPE zcl_sqlite_database=>ty_result.
+    DATA ls_row      TYPE zcl_sqlite_record=>ty_values.
+    DATA lo_value    TYPE REF TO zcl_sqlite_value.
+    DATA ls_header   TYPE zcl_sqlite_header=>ty_header.
+    DATA lv_data     TYPE xstring.
+    DATA lv_name     TYPE string.
+
+    lv_name = 'test/m7_13_page_size.db'.
+    lo_vfs = NEW zcl_sqlite_vfs_table( ).
+    lo_vfs->zif_sqlite_vfs~delete( lv_name ).
+
+    lo_database = zcl_sqlite_database=>open( lv_name ).
+    rs_result = lo_database->query( 'PRAGMA page_size' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 4096
+      msg = 'default page_size' ).
+
+    lo_database->execute( 'PRAGMA page_size(1024)' ).
+    rs_result = lo_database->query( 'PRAGMA page_size' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 1024
+      msg = 'page_size on create' ).
+
+    lo_database->execute( 'CREATE TABLE sized (id INTEGER PRIMARY KEY, name TEXT)' ).
+    lo_database->execute( 'INSERT INTO sized VALUES (1, ''one'')' ).
+    rs_result = lo_database->query( 'PRAGMA page_size' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 1024
+      msg = 'page_size after create' ).
+
+    lo_database->execute( 'PRAGMA page_size = 8192' ).
+    rs_result = lo_database->query( 'PRAGMA page_size' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 1024
+      msg = 'page_size change ignored with tables' ).
+
+    lo_database->close( ).
+
+    lv_data = lo_vfs->export( lv_name ).
+    ls_header = zcl_sqlite_header=>parse( lv_data ).
+    cl_abap_unit_assert=>assert_equals(
+      act = ls_header-page_size
+      exp = 1024
+      msg = 'page_size in header' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = xstrlen( lv_data )
+      exp = 1024 * ls_header-database_size
+      msg = 'file size follows page_size' ).
+
+    lo_database = zcl_sqlite_database=>open( lv_name ).
+    rs_result = lo_database->query( 'PRAGMA page_size' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 1024
+      msg = 'page_size survives reopen' ).
+    rs_result = lo_database->query( 'SELECT name FROM sized WHERE id = 1' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_text( )
+      exp = 'one'
+      msg = 'rows survive page_size change' ).
+
     lo_database->close( ).
     lo_vfs->zif_sqlite_vfs~delete( lv_name ).
   ENDMETHOD.

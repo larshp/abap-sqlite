@@ -359,6 +359,30 @@ async function verifyEmpty(SQL, tempDir) {
   );
 }
 
+async function verifyPragmas(SQL, tempDir) {
+  const fileName = (await zcl_sqlite_scenario.pragmas({rv_name: 1})).get();
+  const exported = await openExported(SQL, tempDir, fileName, "pragmas.db");
+
+  try {
+    assert.equal(scalar(exported.db, "PRAGMA integrity_check"), "ok", "integrity_check failed");
+    assert.equal(scalar(exported.db, "PRAGMA page_size"), 1024, "page_size differs");
+    assert.equal(scalar(exported.db, "PRAGMA user_version"), 321, "user_version differs");
+    assert.equal(scalar(exported.db, "PRAGMA application_id"), 654, "application_id differs");
+    assert.equal(scalar(exported.db, "PRAGMA freelist_count"), 0, "freelist_count differs");
+    assert.deepEqual(
+      rows(exported.db, "SELECT id, name FROM items ORDER BY id"),
+      [[1, "one"], [2, "two"]],
+      "rows differ",
+    );
+  } finally {
+    exported.db.close();
+  }
+
+  console.log(
+    `export-and-verify: ${fileName} ok (${exported.bytes.length} bytes, ${exported.blocks} blocks, pragmas)`,
+  );
+}
+
 async function verifyInsert(SQL, tempDir) {
   const fileName = (await zcl_sqlite_scenario.insert_rows({rv_name: 1})).get();
   const exported = await openExported(SQL, tempDir, fileName, "insert.db");
@@ -1382,6 +1406,7 @@ try {
   const steps = [
     ["create-table", verifyCreateTable],
     ["empty", verifyEmpty],
+    ["pragmas", verifyPragmas],
     ["insert", verifyInsert],
     ["insert-statements", verifyInsertStatements],
     ["constraints", verifyColumnConstraints],

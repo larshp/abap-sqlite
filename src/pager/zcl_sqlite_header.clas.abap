@@ -269,6 +269,17 @@ CLASS zcl_sqlite_header IMPLEMENTATION.
     ENDIF.
 
     TRY.
+        IF is_header-page_size = 65536.
+          rv_data = zcl_sqlite_bytes=>write_u16(
+            iv_data   = rv_data
+            iv_offset = 16
+            iv_value  = 1 ).
+        ELSE.
+          rv_data = zcl_sqlite_bytes=>write_u16(
+            iv_data   = rv_data
+            iv_offset = 16
+            iv_value  = is_header-page_size ).
+        ENDIF.
         rv_data = zcl_sqlite_bytes=>write_u32(
           iv_data   = rv_data
           iv_offset = 24
@@ -289,6 +300,14 @@ CLASS zcl_sqlite_header IMPLEMENTATION.
           iv_data   = rv_data
           iv_offset = 40
           iv_value  = is_header-schema_cookie ).
+        rv_data = zcl_sqlite_bytes=>write_u32(
+          iv_data   = rv_data
+          iv_offset = 60
+          iv_value  = is_header-user_version ).
+        rv_data = zcl_sqlite_bytes=>write_u32(
+          iv_data   = rv_data
+          iv_offset = 68
+          iv_value  = is_header-application_id ).
         rv_data = zcl_sqlite_bytes=>write_u32(
           iv_data   = rv_data
           iv_offset = 92

@@ -20,6 +20,7 @@ CLASS zcl_sqlite_scenario DEFINITION
     CONSTANTS c_insert_database TYPE string VALUE 'compat/insert.db'.
     CONSTANTS c_insert_statements_database TYPE string VALUE 'compat/insert-statements.db'.
     CONSTANTS c_overflow_database TYPE string VALUE 'compat/overflow-write.db'.
+    CONSTANTS c_pragmas_database TYPE string VALUE 'compat/pragmas.db'.
     CONSTANTS c_random_checkpoint TYPE i VALUE 2000.
     CONSTANTS c_random_database TYPE string VALUE 'compat/random.db'.
     CONSTANTS c_random_operations TYPE i VALUE 12000.
@@ -78,6 +79,10 @@ CLASS zcl_sqlite_scenario DEFINITION
       RAISING   zcx_sqlite_error.
 
     CLASS-METHODS overflow_rows
+      RETURNING VALUE(rv_name) TYPE string
+      RAISING   zcx_sqlite_error.
+
+    CLASS-METHODS pragmas
       RETURNING VALUE(rv_name) TYPE string
       RAISING   zcx_sqlite_error.
 
@@ -198,6 +203,25 @@ CLASS zcl_sqlite_scenario IMPLEMENTATION.
     lo_database->close( ).
 
     rv_name = c_empty_database.
+  ENDMETHOD.
+
+  METHOD pragmas.
+    DATA lo_vfs      TYPE REF TO zif_sqlite_vfs.
+    DATA lo_database TYPE REF TO zcl_sqlite_database.
+
+    lo_vfs = NEW zcl_sqlite_vfs_table( ).
+    lo_vfs->delete( c_pragmas_database ).
+
+    lo_database = zcl_sqlite_database=>open( c_pragmas_database ).
+    lo_database->execute( 'PRAGMA page_size = 1024' ).
+    lo_database->execute( 'PRAGMA user_version = 321' ).
+    lo_database->execute( 'PRAGMA application_id = 654' ).
+    lo_database->execute( 'CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT NOT NULL)' ).
+    lo_database->execute( 'CREATE INDEX items_name ON items(name)' ).
+    lo_database->execute( 'INSERT INTO items VALUES (1, ''one''), (2, ''two'')' ).
+    lo_database->close( ).
+
+    rv_name = c_pragmas_database.
   ENDMETHOD.
 
   METHOD column_constraints.

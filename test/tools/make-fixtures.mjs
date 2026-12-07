@@ -2092,6 +2092,81 @@ const queryDefinitions = [
     database: "autoincrement.db",
     sql: "SELECT seq FROM sqlite_sequence WHERE name = 'auto_second'",
   },
+  {
+    name: "pragma.small_table_info",
+    database: "small.db",
+    sql: "PRAGMA table_info(items)",
+  },
+  {
+    name: "pragma.constraints_table_info",
+    database: "constraints.db",
+    sql: "PRAGMA table_info(constrained)",
+  },
+  {
+    name: "pragma.unique_index_list",
+    database: "constraints.db",
+    sql: "PRAGMA index_list(unique_basic)",
+  },
+  {
+    name: "pragma.unique_index_info",
+    database: "constraints.db",
+    sql: "PRAGMA index_info(sqlite_autoindex_unique_basic_1)",
+  },
+  {
+    name: "pragma.many_index_list",
+    database: "many_indexes.db",
+    sql: "PRAGMA index_list(m)",
+  },
+  {
+    name: "pragma.many_index_info",
+    database: "many_indexes.db",
+    sql: "PRAGMA index_info(m_ab)",
+  },
+  {
+    name: "pragma.without_rowid_table_info",
+    database: "without_rowid.db",
+    sql: "PRAGMA table_info(wr)",
+  },
+  {
+    name: "pragma.without_rowid_index_list",
+    database: "without_rowid.db",
+    sql: "PRAGMA index_list(wr)",
+  },
+  {
+    name: "pragma.without_rowid_index_info",
+    database: "without_rowid.db",
+    sql: "PRAGMA index_info(sqlite_autoindex_wr_1)",
+  },
+  {
+    name: "pragma.table_info_missing",
+    database: "small.db",
+    sql: "PRAGMA table_info(missing)",
+  },
+  {
+    name: "pragma.page_size",
+    database: "page_512.db",
+    sql: "PRAGMA page_size",
+  },
+  {
+    name: "pragma.page_count",
+    database: "many_indexes.db",
+    sql: "PRAGMA page_count",
+  },
+  {
+    name: "pragma.freelist_count",
+    database: "freelist.db",
+    sql: "PRAGMA freelist_count",
+  },
+  {
+    name: "pragma.user_version",
+    database: "small.db",
+    sql: "PRAGMA user_version",
+  },
+  {
+    name: "pragma.application_id",
+    database: "small.db",
+    sql: "PRAGMA application_id",
+  },
 ];
 
 // Deterministic bulk cases keep the differential corpus broad enough to catch
@@ -2378,6 +2453,30 @@ function queryResult(db, definition) {
     values.push(statement.get(null, {useBigInt: true}));
   }
   statement.free();
+
+  if (/^\s*PRAGMA\b/i.test(sql)) {
+    return {
+      columns,
+      rows: values.map(row => row.map(value => {
+        if (value === null) {
+          return queryValue(value, "null");
+        }
+        if (typeof value === "bigint") {
+          return queryValue(value, "integer");
+        }
+        if (typeof value === "number") {
+          return queryValue(value, "real");
+        }
+        if (typeof value === "string") {
+          return queryValue(value, "text");
+        }
+        if (value instanceof Uint8Array) {
+          return queryValue(value, "blob");
+        }
+        throw new Error(`${definition.name}: unsupported PRAGMA value type`);
+      })),
+    };
+  }
 
   const typeColumns = columns
     .map(column => `typeof(${quoteIdentifier(column)})`)

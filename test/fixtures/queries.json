@@ -9879,6 +9879,779 @@
       ]
     },
     {
+      "name": "pragma.small_table_info",
+      "database": "fixtures/small.db",
+      "sql": "PRAGMA table_info(items)",
+      "columns": [
+        "cid",
+        "name",
+        "type",
+        "notnull",
+        "dflt_value",
+        "pk"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "text",
+            "value": "id"
+          },
+          {
+            "type": "text",
+            "value": "INTEGER"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          }
+        ],
+        [
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "text",
+            "value": "name"
+          },
+          {
+            "type": "text",
+            "value": "TEXT"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          }
+        ],
+        [
+          {
+            "type": "integer",
+            "value": "2"
+          },
+          {
+            "type": "text",
+            "value": "price"
+          },
+          {
+            "type": "text",
+            "value": "REAL"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "pragma.constraints_table_info",
+      "database": "fixtures/constraints.db",
+      "sql": "PRAGMA table_info(constrained)",
+      "columns": [
+        "cid",
+        "name",
+        "type",
+        "notnull",
+        "dflt_value",
+        "pk"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "text",
+            "value": "id"
+          },
+          {
+            "type": "text",
+            "value": "INTEGER"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          }
+        ],
+        [
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "text",
+            "value": "code"
+          },
+          {
+            "type": "text",
+            "value": "TEXT"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          }
+        ],
+        [
+          {
+            "type": "integer",
+            "value": "2"
+          },
+          {
+            "type": "text",
+            "value": "rcode"
+          },
+          {
+            "type": "text",
+            "value": "TEXT"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          }
+        ],
+        [
+          {
+            "type": "integer",
+            "value": "3"
+          },
+          {
+            "type": "text",
+            "value": "qty"
+          },
+          {
+            "type": "text",
+            "value": "INTEGER"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "text",
+            "value": "1 + 2"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          }
+        ],
+        [
+          {
+            "type": "integer",
+            "value": "4"
+          },
+          {
+            "type": "text",
+            "value": "label"
+          },
+          {
+            "type": "text",
+            "value": "TEXT"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "text",
+            "value": "lower('MiXeD')"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          }
+        ],
+        [
+          {
+            "type": "integer",
+            "value": "5"
+          },
+          {
+            "type": "text",
+            "value": "amount"
+          },
+          {
+            "type": "text",
+            "value": "INTEGER"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "pragma.unique_index_list",
+      "database": "fixtures/constraints.db",
+      "sql": "PRAGMA index_list(unique_basic)",
+      "columns": [
+        "seq",
+        "name",
+        "unique",
+        "origin",
+        "partial"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "text",
+            "value": "sqlite_autoindex_unique_basic_2"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "text",
+            "value": "u"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          }
+        ],
+        [
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "text",
+            "value": "sqlite_autoindex_unique_basic_1"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "text",
+            "value": "u"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "pragma.unique_index_info",
+      "database": "fixtures/constraints.db",
+      "sql": "PRAGMA index_info(sqlite_autoindex_unique_basic_1)",
+      "columns": [
+        "seqno",
+        "cid",
+        "name"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "text",
+            "value": "code"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "pragma.many_index_list",
+      "database": "fixtures/many_indexes.db",
+      "sql": "PRAGMA index_list(m)",
+      "columns": [
+        "seq",
+        "name",
+        "unique",
+        "origin",
+        "partial"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "text",
+            "value": "m_c"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "text",
+            "value": "c"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          }
+        ],
+        [
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "text",
+            "value": "m_b"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "text",
+            "value": "c"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          }
+        ],
+        [
+          {
+            "type": "integer",
+            "value": "2"
+          },
+          {
+            "type": "text",
+            "value": "m_ba"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "text",
+            "value": "c"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          }
+        ],
+        [
+          {
+            "type": "integer",
+            "value": "3"
+          },
+          {
+            "type": "text",
+            "value": "m_ab"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "text",
+            "value": "c"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          }
+        ],
+        [
+          {
+            "type": "integer",
+            "value": "4"
+          },
+          {
+            "type": "text",
+            "value": "m_a"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "text",
+            "value": "c"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "pragma.many_index_info",
+      "database": "fixtures/many_indexes.db",
+      "sql": "PRAGMA index_info(m_ab)",
+      "columns": [
+        "seqno",
+        "cid",
+        "name"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "text",
+            "value": "a"
+          }
+        ],
+        [
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "integer",
+            "value": "2"
+          },
+          {
+            "type": "text",
+            "value": "b"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "pragma.without_rowid_table_info",
+      "database": "fixtures/without_rowid.db",
+      "sql": "PRAGMA table_info(wr)",
+      "columns": [
+        "cid",
+        "name",
+        "type",
+        "notnull",
+        "dflt_value",
+        "pk"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "text",
+            "value": "k"
+          },
+          {
+            "type": "text",
+            "value": "TEXT"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          }
+        ],
+        [
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "text",
+            "value": "v"
+          },
+          {
+            "type": "text",
+            "value": "TEXT"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          }
+        ],
+        [
+          {
+            "type": "integer",
+            "value": "2"
+          },
+          {
+            "type": "text",
+            "value": "n"
+          },
+          {
+            "type": "text",
+            "value": "INTEGER"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "pragma.without_rowid_index_list",
+      "database": "fixtures/without_rowid.db",
+      "sql": "PRAGMA index_list(wr)",
+      "columns": [
+        "seq",
+        "name",
+        "unique",
+        "origin",
+        "partial"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "text",
+            "value": "wr_v"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "text",
+            "value": "c"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          }
+        ],
+        [
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "text",
+            "value": "sqlite_autoindex_wr_1"
+          },
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "text",
+            "value": "pk"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "pragma.without_rowid_index_info",
+      "database": "fixtures/without_rowid.db",
+      "sql": "PRAGMA index_info(sqlite_autoindex_wr_1)",
+      "columns": [
+        "seqno",
+        "cid",
+        "name"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "text",
+            "value": "k"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "pragma.table_info_missing",
+      "database": "fixtures/small.db",
+      "sql": "PRAGMA table_info(missing)",
+      "columns": [
+        "cid",
+        "name",
+        "type",
+        "notnull",
+        "dflt_value",
+        "pk"
+      ],
+      "rows": []
+    },
+    {
+      "name": "pragma.page_size",
+      "database": "fixtures/page_512.db",
+      "sql": "PRAGMA page_size",
+      "columns": [
+        "page_size"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "512"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "pragma.page_count",
+      "database": "fixtures/many_indexes.db",
+      "sql": "PRAGMA page_count",
+      "columns": [
+        "page_count"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "7"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "pragma.freelist_count",
+      "database": "fixtures/freelist.db",
+      "sql": "PRAGMA freelist_count",
+      "columns": [
+        "freelist_count"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "37"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "pragma.user_version",
+      "database": "fixtures/small.db",
+      "sql": "PRAGMA user_version",
+      "columns": [
+        "user_version"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "0"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "pragma.application_id",
+      "database": "fixtures/small.db",
+      "sql": "PRAGMA application_id",
+      "columns": [
+        "application_id"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "0"
+          }
+        ]
+      ]
+    },
+    {
       "name": "generated.many_a_0_0",
       "database": "fixtures/many_indexes.db",
       "sql": "SELECT id, a, b, c FROM m WHERE a = 'a' ORDER BY id",

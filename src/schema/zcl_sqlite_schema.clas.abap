@@ -64,15 +64,17 @@ CLASS zcl_sqlite_schema DEFINITION
 
     TYPES:
       BEGIN OF ty_table,
-        name          TYPE string,
-        rootpage      TYPE int8,
-        without_rowid TYPE abap_bool,
-        strict        TYPE abap_bool,
-        autoincrement TYPE abap_bool,
-        pk_columns    TYPE zcl_sqlite_ast_node=>ty_names,
-        columns       TYPE ty_columns,
-        checks        TYPE ty_checks,
-        indexes       TYPE ty_indexes,
+        name           TYPE string,
+        rootpage       TYPE int8,
+        without_rowid  TYPE abap_bool,
+        strict         TYPE abap_bool,
+        autoincrement  TYPE abap_bool,
+        pk_columns     TYPE zcl_sqlite_ast_node=>ty_names,
+        columns        TYPE ty_columns,
+        checks         TYPE ty_checks,
+        indexes        TYPE ty_indexes,
+* WITHOUT ROWID primary keys have an implicit index that is not in sqlite_schema
+        implicit_index TYPE string,
       END OF ty_table,
       ty_tables TYPE STANDARD TABLE OF ty_table WITH DEFAULT KEY.
 
@@ -204,12 +206,13 @@ CLASS zcl_sqlite_schema DEFINITION
       RETURNING VALUE(rt_columns) TYPE ty_columns.
 
     METHODS add_autoindexes
-      IMPORTING io_statement     TYPE REF TO zcl_sqlite_ast_create_table
-                iv_table_name    TYPE string
-                it_table_columns TYPE ty_columns
-                iv_rowid_alias   TYPE abap_bool
-                iv_without_rowid TYPE abap_bool
-                it_entries       TYPE zcl_sqlite_catalog=>ty_entries.
+      IMPORTING io_statement             TYPE REF TO zcl_sqlite_ast_create_table
+                iv_table_name            TYPE string
+                it_table_columns         TYPE ty_columns
+                iv_rowid_alias           TYPE abap_bool
+                iv_without_rowid         TYPE abap_bool
+                it_entries               TYPE zcl_sqlite_catalog=>ty_entries
+      RETURNING VALUE(rv_implicit_index) TYPE string.
 
     METHODS append_autoindex
       IMPORTING iv_counter        TYPE i
@@ -433,6 +436,7 @@ CLASS zcl_sqlite_schema IMPLEMENTATION.
     DATA ls_table TYPE ty_table.
     DATA ls_pk TYPE ty_primary_key.
     DATA lv_rowid_alias TYPE abap_bool.
+    DATA lv_implicit_index TYPE string.
 
     ls_table-name = is_entry-name.
     ls_table-rootpage = is_entry-rootpage.
@@ -465,13 +469,14 @@ CLASS zcl_sqlite_schema IMPLEMENTATION.
         it_columns  = ls_table-columns ).
     ENDIF.
 
-    add_autoindexes(
+    lv_implicit_index = add_autoindexes(
       io_statement     = io_statement
       iv_table_name    = ls_table-name
       it_table_columns = ls_table-columns
       iv_rowid_alias   = lv_rowid_alias
       iv_without_rowid = ls_table-without_rowid
       it_entries       = it_entries ).
+    ls_table-implicit_index = lv_implicit_index.
 
     APPEND ls_table TO mt_tables.
   ENDMETHOD.
@@ -729,7 +734,12 @@ CLASS zcl_sqlite_schema IMPLEMENTATION.
               iv_origin        = 'u'
               it_entries       = it_entries ).
           WHEN 'PRIMARY KEY'.
-            IF iv_rowid_alias = abap_false
+            IF iv_without_rowid = abap_true
+                AND lv_pk_index_created = abap_false.
+              lv_counter = lv_counter + 1.
+              rv_implicit_index = |sqlite_autoindex_{ iv_table_name }_{ lv_counter }|.
+              lv_pk_index_created = abap_true.
+            ELSEIF iv_rowid_alias = abap_false
                 AND iv_without_rowid = abap_false
                 AND lv_pk_index_created = abap_false.
               CLEAR lt_names.
@@ -761,7 +771,12 @@ CLASS zcl_sqlite_schema IMPLEMENTATION.
             iv_origin        = 'u'
             it_entries       = it_entries ).
         WHEN 'PRIMARY KEY'.
-          IF iv_rowid_alias = abap_false
+          IF iv_without_rowid = abap_true
+              AND lv_pk_index_created = abap_false.
+            lv_counter = lv_counter + 1.
+            rv_implicit_index = |sqlite_autoindex_{ iv_table_name }_{ lv_counter }|.
+            lv_pk_index_created = abap_true.
+          ELSEIF iv_rowid_alias = abap_false
               AND iv_without_rowid = abap_false
               AND lv_pk_index_created = abap_false.
             lt_indexed = lo_constraint->get_indexed_columns( ).
@@ -1022,7 +1037,12 @@ CLASS zcl_sqlite_schema IMPLEMENTATION.
     DATA lo_unary TYPE REF TO zcl_sqlite_ast_unary.
     DATA lo_binary TYPE REF TO zcl_sqlite_ast_binary.
     DATA lo_name TYPE REF TO zcl_sqlite_ast_name.
+    DATA lo_function TYPE REF TO zcl_sqlite_ast_function.
+    DATA lo_argument TYPE REF TO zcl_sqlite_ast_node.
+    DATA lt_arguments TYPE zcl_sqlite_ast_node=>ty_nodes.
     DATA lv_operator TYPE string.
+    DATA lv_arguments TYPE string.
+    DATA lv_first TYPE abap_bool.
 
     IF io_expression IS NOT BOUND.
       RETURN.
@@ -1060,6 +1080,26 @@ CLASS zcl_sqlite_schema IMPLEMENTATION.
     ELSEIF io_expression IS INSTANCE OF zcl_sqlite_ast_name.
       lo_name ?= io_expression.
       rv_text = lo_name->get_text( ).
+    ELSEIF io_expression IS INSTANCE OF zcl_sqlite_ast_function.
+      lo_function ?= io_expression.
+      IF lo_function->get_star( ) = abap_true.
+        rv_text = |{ lo_function->get_name( ) }(*)|.
+      ELSE.
+        lt_arguments = lo_function->get_arguments( ).
+        lv_arguments = ''.
+        lv_first = abap_true.
+        LOOP AT lt_arguments INTO lo_argument.
+          IF lv_first = abap_false.
+            lv_arguments = lv_arguments && ', '.
+          ENDIF.
+          lv_arguments = lv_arguments && expression_text( lo_argument ).
+          lv_first = abap_false.
+        ENDLOOP.
+        IF lo_function->get_distinct( ) = abap_true.
+          lv_arguments = |DISTINCT { lv_arguments }|.
+        ENDIF.
+        rv_text = |{ lo_function->get_name( ) }({ lv_arguments })|.
+      ENDIF.
     ELSE.
       rv_text = io_expression->dump( ).
     ENDIF.

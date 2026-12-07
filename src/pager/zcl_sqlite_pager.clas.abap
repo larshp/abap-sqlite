@@ -63,6 +63,17 @@ CLASS zcl_sqlite_pager DEFINITION
     METHODS bump_schema_cookie
       RETURNING VALUE(rv_cookie) TYPE int8.
 
+* setters persist in the database header on the next commit
+    METHODS set_page_size
+      IMPORTING iv_page_size TYPE i
+      RAISING   zcx_sqlite_error.
+
+    METHODS set_user_version
+      IMPORTING iv_value TYPE int8.
+
+    METHODS set_application_id
+      IMPORTING iv_value TYPE int8.
+
     METHODS commit
       RAISING zcx_sqlite_error.
 
@@ -126,6 +137,10 @@ CLASS zcl_sqlite_pager DEFINITION
     DATA mv_snapshot_valid TYPE abap_bool.
     DATA mv_snapshot_header TYPE zcl_sqlite_header=>ty_header.
     DATA mv_snapshot_page_count TYPE i.
+    DATA mv_snapshot_page_size TYPE i.
+
+* header-only writes still need a commit
+    DATA mv_header_dirty TYPE abap_bool.
 
 * write transactions hold a lock on block 0 until commit or rollback
     DATA mv_lock_level TYPE i.
@@ -135,6 +150,8 @@ CLASS zcl_sqlite_pager DEFINITION
     DATA mt_statement_dirty TYPE ty_dirty.
     DATA mv_statement_header TYPE zcl_sqlite_header=>ty_header.
     DATA mv_statement_page_count TYPE i.
+    DATA mv_statement_page_size TYPE i.
+    DATA mv_statement_header_dirty TYPE abap_bool.
 
     METHODS ensure_snapshot.
 
@@ -486,13 +503,100 @@ CLASS zcl_sqlite_pager IMPLEMENTATION.
     mv_header-schema_cookie = rv_cookie.
   ENDMETHOD.
 
+  METHOD set_page_size.
+    DATA lv_data     TYPE xstring.
+    DATA lv_header   TYPE xstring.
+    DATA lv_tree     TYPE xstring.
+    DATA lv_padding  TYPE xstring.
+    DATA lv_power    TYPE i.
+    DATA lv_u16      TYPE int8.
+
+    IF iv_page_size < 512 OR iv_page_size > 65536.
+      RETURN.
+    ENDIF.
+    lv_power = 512.
+    WHILE lv_power < iv_page_size.
+      lv_power = lv_power * 2.
+    ENDWHILE.
+    IF lv_power <> iv_page_size.
+      RETURN.
+    ENDIF.
+
+* SQLite only changes the page size while the database is empty.
+    IF mv_page_count <> 1 OR mv_page_size = iv_page_size.
+      RETURN.
+    ENDIF.
+
+    ensure_snapshot( ).
+    lv_data = get_page( 1 )-data.
+    lv_header = lv_data+0(zcl_sqlite_header=>c_header_size).
+    lv_tree = lv_data+zcl_sqlite_header=>c_header_size(8).
+
+    TRY.
+        lv_u16 = iv_page_size.
+        IF iv_page_size = 65536.
+          lv_u16 = 1.
+        ENDIF.
+        lv_tree = zcl_sqlite_bytes=>write_u16(
+          iv_data   = lv_tree
+          iv_offset = 5
+          iv_value  = lv_u16 ).
+      CATCH cx_sy_conversion_overflow cx_sy_range_out_of_bounds.
+        fail( iv_code    = zcx_sqlite_error=>sqlite_internal
+              iv_message = 'page size could not be written' ).
+    ENDTRY.
+
+    lv_padding = repeat(
+      val = '00'
+      occ = iv_page_size - zcl_sqlite_header=>c_header_size - 8 ).
+    lv_data = lv_header && lv_tree && lv_padding.
+
+    TRY.
+        lv_data = zcl_sqlite_bytes=>write_u16(
+          iv_data   = lv_data
+          iv_offset = 16
+          iv_value  = lv_u16 ).
+      CATCH cx_sy_conversion_overflow cx_sy_range_out_of_bounds.
+        fail( iv_code    = zcx_sqlite_error=>sqlite_internal
+              iv_message = 'page size could not be written' ).
+    ENDTRY.
+
+    mv_page_size = iv_page_size.
+    mv_header-page_size = iv_page_size.
+    mv_header_dirty = abap_true.
+    put_page(
+      iv_page = 1
+      iv_data = lv_data ).
+  ENDMETHOD.
+
+  METHOD set_user_version.
+    ensure_snapshot( ).
+    IF iv_value < 0.
+      mv_header-user_version = iv_value + 4294967296.
+    ELSE.
+      mv_header-user_version = iv_value.
+    ENDIF.
+    mv_header_dirty = abap_true.
+  ENDMETHOD.
+
+  METHOD set_application_id.
+    ensure_snapshot( ).
+    IF iv_value < 0.
+      mv_header-application_id = iv_value + 4294967296.
+    ELSE.
+      mv_header-application_id = iv_value.
+    ENDIF.
+    mv_header_dirty = abap_true.
+  ENDMETHOD.
+
   METHOD commit.
     DATA ls_dirty TYPE ty_dirty_page.
     DATA ls_header TYPE zcl_sqlite_header=>ty_header.
     DATA lv_page_one TYPE xstring.
     DATA lv_offset TYPE i.
+    DATA lv_size TYPE i.
 
-    IF lines( mt_dirty ) = 0.
+    IF lines( mt_dirty ) = 0 AND mv_header_dirty = abap_false.
       CLEAR mv_snapshot_valid.
       release_write_lock( ).
       RETURN.
@@ -524,9 +628,11 @@ CLASS zcl_sqlite_pager IMPLEMENTATION.
       ENDTRY.
     ENDLOOP.
 
+    lv_size = mv_page_size * mv_page_count.
     TRY.
         mo_file->write( iv_offset = 0
                         iv_data   = lv_page_one ).
+        mo_file->truncate( lv_size ).
       CATCH cx_sy_range_out_of_bounds.
         fail( iv_code    = zcx_sqlite_error=>sqlite_ioerr
               iv_message = 'database header could not be written' ).
@@ -535,6 +641,7 @@ CLASS zcl_sqlite_pager IMPLEMENTATION.
 
     mv_header = ls_header.
     CLEAR mt_dirty.
+    CLEAR mv_header_dirty.
     CLEAR mv_snapshot_valid.
 * the cached page 1 has the old header bytes
     DELETE mt_cache WHERE number = 1.
@@ -545,11 +652,14 @@ CLASS zcl_sqlite_pager IMPLEMENTATION.
     IF mv_snapshot_valid = abap_true.
       mv_header = mv_snapshot_header.
       mv_page_count = mv_snapshot_page_count.
+      mv_page_size = mv_snapshot_page_size.
       CLEAR mv_snapshot_valid.
     ENDIF.
     CLEAR mt_dirty.
+    CLEAR mv_header_dirty.
     CLEAR mv_statement_valid.
     CLEAR mt_statement_dirty.
+    DELETE mt_cache WHERE number > mv_page_count.
     release_write_lock( ).
   ENDMETHOD.
 
@@ -562,6 +672,8 @@ CLASS zcl_sqlite_pager IMPLEMENTATION.
     mt_statement_dirty = mt_dirty.
     mv_statement_header = mv_header.
     mv_statement_page_count = mv_page_count.
+    mv_statement_page_size = mv_page_size.
+    mv_statement_header_dirty = mv_header_dirty.
     mv_statement_valid = abap_true.
   ENDMETHOD.
 
@@ -578,6 +690,8 @@ CLASS zcl_sqlite_pager IMPLEMENTATION.
     mt_dirty = mt_statement_dirty.
     mv_header = mv_statement_header.
     mv_page_count = mv_statement_page_count.
+    mv_page_size = mv_statement_page_size.
+    mv_header_dirty = mv_statement_header_dirty.
     DELETE mt_cache WHERE number > mv_page_count.
 
     CLEAR mv_statement_valid.
@@ -647,6 +761,7 @@ CLASS zcl_sqlite_pager IMPLEMENTATION.
       ensure_write_lock( ).
       mv_snapshot_header = mv_header.
       mv_snapshot_page_count = mv_page_count.
+      mv_snapshot_page_size = mv_page_size.
       mv_snapshot_valid = abap_true.
     ENDIF.
   ENDMETHOD.

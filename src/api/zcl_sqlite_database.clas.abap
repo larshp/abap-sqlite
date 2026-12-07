@@ -169,6 +169,7 @@ CLASS zcl_sqlite_database DEFINITION
              delete         TYPE REF TO zcl_sqlite_ast_delete,
              drop           TYPE REF TO zcl_sqlite_ast_drop,
              transaction    TYPE REF TO zcl_sqlite_ast_transaction,
+             pragma         TYPE REF TO zcl_sqlite_ast_pragma,
              schema_changed TYPE abap_bool,
              index_created  TYPE abap_bool,
              view_created   TYPE abap_bool,
@@ -346,6 +347,53 @@ CLASS zcl_sqlite_database DEFINITION
                 iv_sql           TYPE string
       RETURNING VALUE(rs_result) TYPE ty_result
       RAISING   zcx_sqlite_error.
+
+    METHODS query_pragma
+      IMPORTING io_statement     TYPE REF TO zcl_sqlite_ast_pragma
+      RETURNING VALUE(rs_result) TYPE ty_result
+      RAISING   zcx_sqlite_error.
+
+    METHODS apply_pragma
+      IMPORTING io_statement     TYPE REF TO zcl_sqlite_ast_pragma
+      RETURNING VALUE(rs_result) TYPE ty_result
+      RAISING   zcx_sqlite_error.
+
+    METHODS pragma_table_info
+      IMPORTING iv_table         TYPE string
+      RETURNING VALUE(rs_result) TYPE ty_result.
+
+    METHODS pragma_index_list
+      IMPORTING iv_table         TYPE string
+      RETURNING VALUE(rs_result) TYPE ty_result.
+
+    METHODS pragma_index_info
+      IMPORTING iv_index         TYPE string
+      RETURNING VALUE(rs_result) TYPE ty_result.
+
+    METHODS pragma_single
+      IMPORTING iv_column        TYPE string
+                iv_value         TYPE int8
+      RETURNING VALUE(rs_result) TYPE ty_result.
+
+    METHODS pragma_name
+      IMPORTING iv_name        TYPE string
+      RETURNING VALUE(rv_name) TYPE string.
+
+    METHODS pragma_identifier
+      IMPORTING iv_value        TYPE string
+      RETURNING VALUE(rv_value) TYPE string.
+
+    METHODS pragma_integer
+      IMPORTING iv_value        TYPE string
+      RETURNING VALUE(rv_value) TYPE int8
+      RAISING   zcx_sqlite_error.
+
+    METHODS pragma_sign32
+      IMPORTING iv_value        TYPE int8
+      RETURNING VALUE(rv_value) TYPE int8.
+
+    METHODS pragma_schema_empty
+      RETURNING VALUE(rv_empty) TYPE abap_bool.
 
     METHODS execute_create_table
       IMPORTING io_statement TYPE REF TO zcl_sqlite_ast_create_table
@@ -1223,6 +1271,7 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     DATA lo_compound     TYPE REF TO zcl_sqlite_ast_compound.
     DATA lo_subquery_ref TYPE REF TO zcl_sqlite_ast_subquery_ref.
     DATA lo_with         TYPE REF TO zcl_sqlite_ast_with.
+    DATA lo_pragma       TYPE REF TO zcl_sqlite_ast_pragma.
 
     IF io_statement IS INSTANCE OF zcl_sqlite_ast_select.
       lo_select ?= io_statement.
@@ -1247,6 +1296,9 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
       rs_result = query_with(
         io_with  = lo_with
         io_outer = io_outer ).
+    ELSEIF io_statement IS INSTANCE OF zcl_sqlite_ast_pragma.
+      lo_pragma ?= io_statement.
+      rs_result = query_pragma( lo_pragma ).
     ELSE.
       RAISE EXCEPTION TYPE zcx_sqlite_error
         EXPORTING iv_message = 'unsupported query statement'.
@@ -2049,7 +2101,8 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD is_query_statement.
-    DATA lo_with TYPE REF TO zcl_sqlite_ast_with.
+    DATA lo_with   TYPE REF TO zcl_sqlite_ast_with.
+    DATA lo_pragma TYPE REF TO zcl_sqlite_ast_pragma.
 
     IF io_statement IS INSTANCE OF zcl_sqlite_ast_select
         OR io_statement IS INSTANCE OF zcl_sqlite_ast_values
@@ -2059,6 +2112,9 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     ELSEIF io_statement IS INSTANCE OF zcl_sqlite_ast_with.
       lo_with ?= io_statement.
       rv_result = is_query_statement( lo_with->get_statement( ) ).
+    ELSEIF io_statement IS INSTANCE OF zcl_sqlite_ast_pragma.
+      lo_pragma ?= io_statement.
+      rv_result = lo_pragma->returns_rows( ).
     ENDIF.
   ENDMETHOD.
 
@@ -2596,11 +2652,13 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
       rs_statement-schema_changed = abap_true.
     ELSEIF io_statement IS INSTANCE OF zcl_sqlite_ast_transaction.
       rs_statement-transaction ?= io_statement.
+    ELSEIF io_statement IS INSTANCE OF zcl_sqlite_ast_pragma.
+      rs_statement-pragma ?= io_statement.
     ELSE.
       RAISE EXCEPTION TYPE zcx_sqlite_error
         EXPORTING
           iv_message = 'only CREATE TABLE/INDEX/VIEW, ALTER TABLE, DROP TABLE/INDEX/VIEW,'
-                    && ' INSERT, UPDATE, DELETE and transaction control are supported'.
+                    && ' INSERT, UPDATE, DELETE, PRAGMA and transaction control are supported'.
     ENDIF.
   ENDMETHOD.
 
@@ -2629,7 +2687,9 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
           mo_pager->begin_statement( ).
         ENDIF.
 
-        IF is_statement-drop IS BOUND.
+        IF is_statement-pragma IS BOUND.
+          rs_result = apply_pragma( is_statement-pragma ).
+        ELSEIF is_statement-drop IS BOUND.
           execute_drop( is_statement-drop ).
         ELSEIF is_statement-alter_table IS BOUND.
           execute_alter_table(
@@ -2788,6 +2848,382 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     IF mv_auto_commit_work = abap_true.
       COMMIT WORK.
     ENDIF.
+  ENDMETHOD.
+
+  METHOD query_pragma.
+    rs_result = apply_pragma( io_statement ).
+  ENDMETHOD.
+
+  METHOD apply_pragma.
+    DATA lv_name    TYPE string.
+    DATA lv_value   TYPE string.
+    DATA lv_integer TYPE int8.
+
+    lv_name = pragma_name( io_statement->get_name( ) ).
+    lv_value = io_statement->get_value( ).
+
+    CASE lv_name.
+      WHEN 'TABLE_INFO'.
+        rs_result = pragma_table_info( lv_value ).
+      WHEN 'INDEX_LIST'.
+        rs_result = pragma_index_list( lv_value ).
+      WHEN 'INDEX_INFO'.
+        rs_result = pragma_index_info( lv_value ).
+      WHEN 'PAGE_SIZE'.
+        IF lv_value IS INITIAL.
+          rs_result = pragma_single(
+            iv_column = 'page_size'
+            iv_value  = CONV int8( mo_pager->page_size( ) ) ).
+        ELSEIF pragma_schema_empty( ) = abap_true
+            AND mo_pager->page_count( ) = 1.
+          lv_integer = pragma_integer( lv_value ).
+          IF lv_integer >= 512 AND lv_integer <= 65536.
+            mo_pager->set_page_size( CONV i( lv_integer ) ).
+          ENDIF.
+        ENDIF.
+      WHEN 'USER_VERSION'.
+        IF lv_value IS INITIAL.
+          rs_result = pragma_single(
+            iv_column = 'user_version'
+            iv_value  = pragma_sign32( mo_pager->header( )-user_version ) ).
+        ELSE.
+          lv_integer = pragma_integer( lv_value ).
+          IF lv_integer < -2147483648 OR lv_integer > 2147483647.
+            lv_integer = 0.
+          ENDIF.
+          mo_pager->set_user_version( lv_integer ).
+        ENDIF.
+      WHEN 'APPLICATION_ID'.
+        IF lv_value IS INITIAL.
+          rs_result = pragma_single(
+            iv_column = 'application_id'
+            iv_value  = pragma_sign32( mo_pager->header( )-application_id ) ).
+        ELSE.
+          lv_integer = pragma_integer( lv_value ).
+          IF lv_integer < -2147483648 OR lv_integer > 2147483647.
+            lv_integer = 0.
+          ENDIF.
+          mo_pager->set_application_id( lv_integer ).
+        ENDIF.
+      WHEN 'PAGE_COUNT'.
+        rs_result = pragma_single(
+          iv_column = 'page_count'
+          iv_value  = CONV int8( mo_pager->page_count( ) ) ).
+      WHEN 'FREELIST_COUNT'.
+        rs_result = pragma_single(
+          iv_column = 'freelist_count'
+          iv_value  = CONV int8( mo_pager->freelist_count( ) ) ).
+      WHEN OTHERS.
+* Unknown pragmas are accepted and return no rows, like SQLite.
+        CLEAR rs_result.
+    ENDCASE.
+  ENDMETHOD.
+
+  METHOD pragma_table_info.
+    DATA ls_table  TYPE zcl_sqlite_schema=>ty_table.
+    DATA ls_view   TYPE zcl_sqlite_schema=>ty_view.
+    DATA ls_column TYPE zcl_sqlite_schema=>ty_column.
+    DATA lt_row    TYPE ty_row.
+    DATA lv_name   TYPE string.
+    DATA lv_column TYPE string.
+    DATA lv_integer TYPE int8.
+
+    APPEND 'cid' TO rs_result-columns.
+    APPEND 'name' TO rs_result-columns.
+    APPEND 'type' TO rs_result-columns.
+    APPEND 'notnull' TO rs_result-columns.
+    APPEND 'dflt_value' TO rs_result-columns.
+    APPEND 'pk' TO rs_result-columns.
+
+    lv_name = pragma_identifier( iv_table ).
+    IF lv_name = 'sqlite_schema' OR lv_name = 'sqlite_master'.
+      APPEND zcl_sqlite_value=>integer( 0 ) TO lt_row.
+      APPEND zcl_sqlite_value=>text( 'type' ) TO lt_row.
+      APPEND zcl_sqlite_value=>text( 'TEXT' ) TO lt_row.
+      APPEND zcl_sqlite_value=>integer( 0 ) TO lt_row.
+      APPEND zcl_sqlite_value=>null( ) TO lt_row.
+      APPEND zcl_sqlite_value=>integer( 0 ) TO lt_row.
+      APPEND lt_row TO rs_result-rows.
+
+      CLEAR lt_row.
+      APPEND zcl_sqlite_value=>integer( 1 ) TO lt_row.
+      APPEND zcl_sqlite_value=>text( 'name' ) TO lt_row.
+      APPEND zcl_sqlite_value=>text( 'TEXT' ) TO lt_row.
+      APPEND zcl_sqlite_value=>integer( 0 ) TO lt_row.
+      APPEND zcl_sqlite_value=>null( ) TO lt_row.
+      APPEND zcl_sqlite_value=>integer( 0 ) TO lt_row.
+      APPEND lt_row TO rs_result-rows.
+
+      CLEAR lt_row.
+      APPEND zcl_sqlite_value=>integer( 2 ) TO lt_row.
+      APPEND zcl_sqlite_value=>text( 'tbl_name' ) TO lt_row.
+      APPEND zcl_sqlite_value=>text( 'TEXT' ) TO lt_row.
+      APPEND zcl_sqlite_value=>integer( 0 ) TO lt_row.
+      APPEND zcl_sqlite_value=>null( ) TO lt_row.
+      APPEND zcl_sqlite_value=>integer( 0 ) TO lt_row.
+      APPEND lt_row TO rs_result-rows.
+
+      CLEAR lt_row.
+      APPEND zcl_sqlite_value=>integer( 3 ) TO lt_row.
+      APPEND zcl_sqlite_value=>text( 'rootpage' ) TO lt_row.
+      APPEND zcl_sqlite_value=>text( 'INT' ) TO lt_row.
+      APPEND zcl_sqlite_value=>integer( 0 ) TO lt_row.
+      APPEND zcl_sqlite_value=>null( ) TO lt_row.
+      APPEND zcl_sqlite_value=>integer( 0 ) TO lt_row.
+      APPEND lt_row TO rs_result-rows.
+
+      CLEAR lt_row.
+      APPEND zcl_sqlite_value=>integer( 4 ) TO lt_row.
+      APPEND zcl_sqlite_value=>text( 'sql' ) TO lt_row.
+      APPEND zcl_sqlite_value=>text( 'TEXT' ) TO lt_row.
+      APPEND zcl_sqlite_value=>integer( 0 ) TO lt_row.
+      APPEND zcl_sqlite_value=>null( ) TO lt_row.
+      APPEND zcl_sqlite_value=>integer( 0 ) TO lt_row.
+      APPEND lt_row TO rs_result-rows.
+      RETURN.
+    ENDIF.
+
+    ls_table = mo_schema->table( lv_name ).
+    IF ls_table-name IS NOT INITIAL.
+      LOOP AT ls_table-columns INTO ls_column.
+        CLEAR lt_row.
+        APPEND zcl_sqlite_value=>integer( CONV int8( ls_column-cid ) ) TO lt_row.
+        APPEND zcl_sqlite_value=>text( ls_column-name ) TO lt_row.
+        APPEND zcl_sqlite_value=>text( ls_column-type ) TO lt_row.
+        IF ls_column-notnull = abap_true.
+          lv_integer = 1.
+        ELSE.
+          lv_integer = 0.
+        ENDIF.
+        APPEND zcl_sqlite_value=>integer( lv_integer ) TO lt_row.
+        IF ls_column-dflt_value_is_null = abap_false.
+          APPEND zcl_sqlite_value=>text( ls_column-dflt_value ) TO lt_row.
+        ELSE.
+          APPEND zcl_sqlite_value=>null( ) TO lt_row.
+        ENDIF.
+        APPEND zcl_sqlite_value=>integer( CONV int8( ls_column-pk ) ) TO lt_row.
+        APPEND lt_row TO rs_result-rows.
+      ENDLOOP.
+      RETURN.
+    ENDIF.
+
+    ls_view = mo_schema->view( lv_name ).
+    IF ls_view-name IS NOT INITIAL.
+      LOOP AT ls_view-columns INTO lv_column.
+        CLEAR lt_row.
+        APPEND zcl_sqlite_value=>integer( CONV int8( sy-tabix - 1 ) ) TO lt_row.
+        APPEND zcl_sqlite_value=>text( lv_column ) TO lt_row.
+        APPEND zcl_sqlite_value=>text( '' ) TO lt_row.
+        APPEND zcl_sqlite_value=>integer( 0 ) TO lt_row.
+        APPEND zcl_sqlite_value=>null( ) TO lt_row.
+        APPEND zcl_sqlite_value=>integer( 0 ) TO lt_row.
+        APPEND lt_row TO rs_result-rows.
+      ENDLOOP.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD pragma_index_list.
+    DATA lt_indexes TYPE zcl_sqlite_schema=>ty_indexes.
+    DATA lt_tables  TYPE zcl_sqlite_schema=>ty_tables.
+    DATA ls_index   TYPE zcl_sqlite_schema=>ty_index.
+    DATA ls_table   TYPE zcl_sqlite_schema=>ty_table.
+    DATA lt_row     TYPE ty_row.
+    DATA lv_integer TYPE int8.
+    DATA lv_name    TYPE string.
+
+    APPEND 'seq' TO rs_result-columns.
+    APPEND 'name' TO rs_result-columns.
+    APPEND 'unique' TO rs_result-columns.
+    APPEND 'origin' TO rs_result-columns.
+    APPEND 'partial' TO rs_result-columns.
+
+    lv_name = pragma_identifier( iv_table ).
+    lt_indexes = mo_schema->indexes_for_table( lv_name ).
+    LOOP AT lt_indexes INTO ls_index.
+      CLEAR lt_row.
+      APPEND zcl_sqlite_value=>integer( CONV int8( ls_index-seq ) ) TO lt_row.
+      APPEND zcl_sqlite_value=>text( ls_index-name ) TO lt_row.
+      IF ls_index-is_unique = abap_true.
+        lv_integer = 1.
+      ELSE.
+        lv_integer = 0.
+      ENDIF.
+      APPEND zcl_sqlite_value=>integer( lv_integer ) TO lt_row.
+      APPEND zcl_sqlite_value=>text( ls_index-origin ) TO lt_row.
+      IF ls_index-partial = abap_true.
+        lv_integer = 1.
+      ELSE.
+        lv_integer = 0.
+      ENDIF.
+      APPEND zcl_sqlite_value=>integer( lv_integer ) TO lt_row.
+      APPEND lt_row TO rs_result-rows.
+    ENDLOOP.
+
+    lt_tables = mo_schema->tables( ).
+    LOOP AT lt_tables INTO ls_table.
+      IF to_upper( ls_table-name ) = to_upper( lv_name )
+          AND ls_table-implicit_index IS NOT INITIAL.
+        CLEAR lt_row.
+        APPEND zcl_sqlite_value=>integer( CONV int8( lines( lt_indexes ) ) ) TO lt_row.
+        APPEND zcl_sqlite_value=>text( ls_table-implicit_index ) TO lt_row.
+        APPEND zcl_sqlite_value=>integer( 1 ) TO lt_row.
+        APPEND zcl_sqlite_value=>text( 'pk' ) TO lt_row.
+        APPEND zcl_sqlite_value=>integer( 0 ) TO lt_row.
+        APPEND lt_row TO rs_result-rows.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD pragma_index_info.
+    DATA ls_index       TYPE zcl_sqlite_schema=>ty_index.
+    DATA ls_column      TYPE zcl_sqlite_schema=>ty_index_column.
+    DATA ls_table       TYPE zcl_sqlite_schema=>ty_table.
+    DATA ls_column_def  TYPE zcl_sqlite_schema=>ty_column.
+    DATA lt_tables      TYPE zcl_sqlite_schema=>ty_tables.
+    DATA lt_row         TYPE ty_row.
+    DATA lv_name        TYPE string.
+    DATA lv_pk_name     TYPE string.
+    DATA lv_cid         TYPE int8.
+
+    APPEND 'seqno' TO rs_result-columns.
+    APPEND 'cid' TO rs_result-columns.
+    APPEND 'name' TO rs_result-columns.
+
+    lv_name = pragma_identifier( iv_index ).
+    ls_index = mo_schema->index( lv_name ).
+    IF ls_index-name IS INITIAL.
+      lt_tables = mo_schema->tables( ).
+      LOOP AT lt_tables INTO ls_table.
+        IF to_upper( ls_table-implicit_index ) <> to_upper( lv_name ).
+          CONTINUE.
+        ENDIF.
+        LOOP AT ls_table-pk_columns INTO lv_pk_name.
+          CLEAR lt_row.
+          APPEND zcl_sqlite_value=>integer( CONV int8( sy-tabix - 1 ) ) TO lt_row.
+          lv_cid = 0.
+          LOOP AT ls_table-columns INTO ls_column_def.
+            IF to_upper( ls_column_def-name ) = to_upper( lv_pk_name ).
+              lv_cid = ls_column_def-cid.
+            ENDIF.
+          ENDLOOP.
+          APPEND zcl_sqlite_value=>integer( lv_cid ) TO lt_row.
+          APPEND zcl_sqlite_value=>text( lv_pk_name ) TO lt_row.
+          APPEND lt_row TO rs_result-rows.
+        ENDLOOP.
+        RETURN.
+      ENDLOOP.
+      RETURN.
+    ENDIF.
+
+    LOOP AT ls_index-columns INTO ls_column.
+      CLEAR lt_row.
+      APPEND zcl_sqlite_value=>integer( CONV int8( ls_column-seqno ) ) TO lt_row.
+      lv_cid = ls_column-cid.
+      IF lv_cid < 0.
+        lv_cid = -2.
+      ENDIF.
+      APPEND zcl_sqlite_value=>integer( lv_cid ) TO lt_row.
+      IF ls_column-cid < 0.
+        APPEND zcl_sqlite_value=>null( ) TO lt_row.
+      ELSE.
+        APPEND zcl_sqlite_value=>text( ls_column-name ) TO lt_row.
+      ENDIF.
+      APPEND lt_row TO rs_result-rows.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD pragma_single.
+    DATA lt_row TYPE ty_row.
+
+    APPEND iv_column TO rs_result-columns.
+    APPEND zcl_sqlite_value=>integer( iv_value ) TO lt_row.
+    APPEND lt_row TO rs_result-rows.
+  ENDMETHOD.
+
+  METHOD pragma_name.
+    DATA lv_offset TYPE i.
+
+    rv_name = to_upper( iv_name ).
+    FIND '.' IN rv_name MATCH OFFSET lv_offset.
+    IF sy-subrc = 0.
+      rv_name = substring(
+        val = rv_name
+        off = lv_offset + 1 ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD pragma_identifier.
+    DATA lv_length TYPE i.
+    DATA lv_first  TYPE string.
+    DATA lv_last   TYPE string.
+
+    rv_value = iv_value.
+    lv_length = strlen( rv_value ).
+    IF lv_length < 2.
+      RETURN.
+    ENDIF.
+
+    lv_first = substring(
+      val = rv_value
+      len = 1 ).
+    lv_last = substring(
+      val = rv_value
+      off = lv_length - 1
+      len = 1 ).
+
+    IF lv_first = '''' AND lv_last = ''''.
+      rv_value = substring(
+        val = rv_value
+        off = 1
+        len = lv_length - 2 ).
+      REPLACE ALL OCCURRENCES OF '''''' IN rv_value WITH ''''.
+    ELSEIF lv_first = '"' AND lv_last = '"'.
+      rv_value = substring(
+        val = rv_value
+        off = 1
+        len = lv_length - 2 ).
+      REPLACE ALL OCCURRENCES OF '""' IN rv_value WITH '"'.
+    ELSEIF lv_first = '`' AND lv_last = '`'.
+      rv_value = substring(
+        val = rv_value
+        off = 1
+        len = lv_length - 2 ).
+      REPLACE ALL OCCURRENCES OF '``' IN rv_value WITH '`'.
+    ELSEIF lv_first = '[' AND lv_last = ']'.
+      rv_value = substring(
+        val = rv_value
+        off = 1
+        len = lv_length - 2 ).
+      REPLACE ALL OCCURRENCES OF ']]' IN rv_value WITH ']'.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD pragma_integer.
+    DATA lv_text TYPE string.
+
+    lv_text = pragma_identifier( iv_value ).
+    IF lv_text IS INITIAL.
+      RETURN.
+    ENDIF.
+    IF lv_text(1) CO '+-0123456789'.
+      rv_value = zcl_sqlite_expr_eval=>value_to_integer( zcl_sqlite_value=>text( lv_text ) ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD pragma_sign32.
+    IF iv_value > 2147483647.
+      rv_value = iv_value - 4294967296.
+    ELSE.
+      rv_value = iv_value.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD pragma_schema_empty.
+    rv_empty = boolc(
+      lines( mo_schema->tables( ) ) = 0
+      AND lines( mo_schema->views( ) ) = 0
+      AND lines( mo_schema->indexes( ) ) = 0 ).
   ENDMETHOD.
 
   METHOD execute_create_table.
