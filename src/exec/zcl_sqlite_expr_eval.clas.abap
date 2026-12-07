@@ -7447,8 +7447,7 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD integer_to_text.
-    rv_text = iv_value.
-    CONDENSE rv_text.
+    rv_text = |{ iv_value }|.
   ENDMETHOD.
 
   METHOD real_to_text.

@@ -1248,7 +1248,7 @@ CLASS ltcl_query_harness IMPLEMENTATION.
             iv_query  = iv_query
             iv_row    = is_cell-row_no
             iv_col    = is_cell-col_no
-            iv_detail = |text mismatch, expected { lv_expected_text }| ).
+            iv_detail = |text mismatch, expected { lv_expected_text }, actual { lv_actual_text }| ).
         ENDIF.
       WHEN 'blob'.
         lv_expected_blob = is_cell-value_text.
