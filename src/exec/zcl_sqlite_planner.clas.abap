@@ -47,6 +47,15 @@ CLASS zcl_sqlite_planner DEFINITION
                 io_where  TYPE REF TO zcl_sqlite_ast_node OPTIONAL
       RAISING   zcx_sqlite_error.
 
+    TYPES:
+      BEGIN OF ty_plan_row,
+        id      TYPE i,
+        parent  TYPE i,
+        notused TYPE i,
+        detail  TYPE string,
+      END OF ty_plan_row,
+      ty_plan_rows TYPE STANDARD TABLE OF ty_plan_row WITH DEFAULT KEY.
+
     METHODS plan_for
       IMPORTING iv_table_name  TYPE string
                 iv_alias       TYPE string
@@ -54,6 +63,10 @@ CLASS zcl_sqlite_planner DEFINITION
 
     METHODS dump
       RETURNING VALUE(rv_text) TYPE string.
+
+* Plan rows in the shape returned by EXPLAIN QUERY PLAN.
+    METHODS query_plan
+      RETURNING VALUE(rt_rows) TYPE ty_plan_rows.
 
   PRIVATE SECTION.
     TYPES:
@@ -181,6 +194,22 @@ CLASS zcl_sqlite_planner DEFINITION
       IMPORTING is_plan         TYPE ty_plan
       RETURNING VALUE(rv_label) TYPE string.
 
+    METHODS sqlite_label
+      IMPORTING is_plan         TYPE ty_plan
+      RETURNING VALUE(rv_label) TYPE string.
+
+    METHODS query_plan_detail
+      IMPORTING is_plan        TYPE ty_plan
+      RETURNING VALUE(rv_text) TYPE string.
+
+    METHODS query_plan_notused
+      IMPORTING is_plan           TYPE ty_plan
+      RETURNING VALUE(rv_notused) TYPE i.
+
+    METHODS plan_index_is_text
+      IMPORTING is_plan        TYPE ty_plan
+      RETURNING VALUE(rv_text) TYPE abap_bool.
+
     METHODS append_condition
       IMPORTING iv_conditions        TYPE string
                 iv_column            TYPE string
@@ -247,6 +276,36 @@ CLASS zcl_sqlite_planner IMPLEMENTATION.
 
     IF rv_text IS INITIAL.
       rv_text = |SCAN CONSTANT|.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD query_plan.
+    DATA ls_info  TYPE ty_table_info.
+    DATA ls_plan  TYPE ty_plan.
+    DATA ls_row   TYPE ty_plan_row.
+    DATA lv_index TYPE i.
+
+    LOOP AT mt_tables INTO ls_info.
+      lv_index = lv_index + 1.
+      ls_plan = build_plan( lv_index ).
+
+      IF ls_plan-kind = c_index.
+        ls_row-id = lv_index + 2.
+      ELSE.
+        ls_row-id = lv_index + 1.
+      ENDIF.
+      ls_row-parent = 0.
+      ls_row-notused = query_plan_notused( ls_plan ).
+      ls_row-detail = query_plan_detail( ls_plan ).
+      APPEND ls_row TO rt_rows.
+    ENDLOOP.
+
+    IF rt_rows IS INITIAL.
+      ls_row-id = 1.
+      ls_row-parent = 0.
+      ls_row-notused = 0.
+      ls_row-detail = 'SCAN CONSTANT ROW'.
+      APPEND ls_row TO rt_rows.
     ENDIF.
   ENDMETHOD.
 
@@ -954,6 +1013,128 @@ CLASS zcl_sqlite_planner IMPLEMENTATION.
     ELSE.
       rv_label = |{ is_plan-table_name } { is_plan-alias }|.
     ENDIF.
+  ENDMETHOD.
+
+  METHOD sqlite_label.
+    IF is_plan-alias IS INITIAL.
+      rv_label = is_plan-table_name.
+    ELSE.
+      rv_label = is_plan-alias.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD query_plan_detail.
+    DATA lv_conditions TYPE string.
+    DATA ls_index_col  TYPE zcl_sqlite_schema=>ty_index_column.
+    DATA lo_value      TYPE REF TO zcl_sqlite_value.
+    DATA lv_position   TYPE i.
+
+    CASE is_plan-kind.
+      WHEN c_rowid.
+        IF is_plan-lower-value IS BOUND.
+          IF is_plan-upper-value IS BOUND
+              AND is_plan-lower-operator = '='
+              AND is_plan-upper-operator = '='.
+            lv_conditions = |rowid=?|.
+          ELSE.
+            lv_conditions = |rowid>?|.
+            IF is_plan-upper-value IS BOUND.
+              lv_conditions = lv_conditions && | AND rowid<?|.
+            ENDIF.
+          ENDIF.
+        ELSEIF is_plan-upper-value IS BOUND.
+          lv_conditions = |rowid<?|.
+        ENDIF.
+        rv_text = |SEARCH { sqlite_label( is_plan ) } USING INTEGER PRIMARY KEY ({ lv_conditions })|.
+      WHEN c_index.
+        LOOP AT is_plan-prefix_values INTO lo_value.
+          lv_position = sy-tabix.
+          READ TABLE is_plan-index_columns INTO ls_index_col INDEX lv_position.
+          IF lv_conditions IS NOT INITIAL.
+            lv_conditions = lv_conditions && | AND |.
+          ENDIF.
+          lv_conditions = lv_conditions && |{ ls_index_col-name }=?|.
+        ENDLOOP.
+
+        IF is_plan-range_position >= 0.
+          READ TABLE is_plan-index_columns INTO ls_index_col
+            INDEX is_plan-range_position + 1.
+          IF is_plan-lower-value IS BOUND.
+            IF lv_conditions IS NOT INITIAL.
+              lv_conditions = lv_conditions && | AND |.
+            ENDIF.
+            lv_conditions = lv_conditions && |{ ls_index_col-name }>?|.
+          ENDIF.
+          IF is_plan-upper-value IS BOUND.
+            IF lv_conditions IS NOT INITIAL.
+              lv_conditions = lv_conditions && | AND |.
+            ENDIF.
+            lv_conditions = lv_conditions && |{ ls_index_col-name }<?|.
+          ENDIF.
+        ENDIF.
+
+        rv_text = |SEARCH { sqlite_label( is_plan ) } USING INDEX { is_plan-index_name } ({ lv_conditions })|.
+      WHEN OTHERS.
+        rv_text = |SCAN { sqlite_label( is_plan ) }|.
+    ENDCASE.
+  ENDMETHOD.
+
+  METHOD query_plan_notused.
+    DATA lv_text TYPE abap_bool.
+
+    CASE is_plan-kind.
+      WHEN c_scan.
+        rv_notused = 216.
+      WHEN c_rowid.
+        IF is_plan-lower-value IS BOUND AND is_plan-upper-value IS BOUND.
+          IF is_plan-lower-operator = '=' AND is_plan-upper-operator = '='.
+            rv_notused = 33.
+          ELSE.
+            rv_notused = 156.
+          ENDIF.
+        ELSEIF is_plan-lower-value IS BOUND OR is_plan-upper-value IS BOUND.
+          rv_notused = 196.
+        ELSE.
+          rv_notused = 0.
+        ENDIF.
+      WHEN c_index.
+        lv_text = plan_index_is_text( is_plan ).
+        IF is_plan-range_position < 0.
+          IF lv_text = abap_true.
+            rv_notused = 62.
+          ELSE.
+            rv_notused = 61.
+          ENDIF.
+        ELSEIF is_plan-lower-value IS BOUND AND is_plan-upper-value IS BOUND.
+          IF lv_text = abap_true.
+            rv_notused = 165.
+          ELSE.
+            rv_notused = 163.
+          ENDIF.
+        ELSEIF lv_text = abap_true.
+          rv_notused = 205.
+        ELSE.
+          rv_notused = 203.
+        ENDIF.
+      WHEN OTHERS.
+        rv_notused = 0.
+    ENDCASE.
+  ENDMETHOD.
+
+  METHOD plan_index_is_text.
+    DATA ls_table  TYPE zcl_sqlite_schema=>ty_table.
+    DATA ls_column TYPE zcl_sqlite_schema=>ty_column.
+    DATA ls_index  TYPE zcl_sqlite_schema=>ty_index_column.
+
+    ls_table = mo_schema->table( is_plan-table_name ).
+    READ TABLE is_plan-index_columns INTO ls_index INDEX 1.
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+    ls_column = find_column(
+      is_table = ls_table
+      iv_name  = ls_index-name ).
+    rv_text = boolc( ls_column-affinity = zcl_sqlite_schema=>c_affinity_text ).
   ENDMETHOD.
 
   METHOD append_condition.

@@ -353,6 +353,11 @@ CLASS zcl_sqlite_database DEFINITION
       RETURNING VALUE(rs_result) TYPE ty_result
       RAISING   zcx_sqlite_error.
 
+    METHODS query_explain
+      IMPORTING io_statement     TYPE REF TO zcl_sqlite_ast_explain
+      RETURNING VALUE(rs_result) TYPE ty_result
+      RAISING   zcx_sqlite_error.
+
     METHODS apply_pragma
       IMPORTING io_statement     TYPE REF TO zcl_sqlite_ast_pragma
       RETURNING VALUE(rs_result) TYPE ty_result
@@ -1272,6 +1277,7 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     DATA lo_subquery_ref TYPE REF TO zcl_sqlite_ast_subquery_ref.
     DATA lo_with         TYPE REF TO zcl_sqlite_ast_with.
     DATA lo_pragma       TYPE REF TO zcl_sqlite_ast_pragma.
+    DATA lo_explain      TYPE REF TO zcl_sqlite_ast_explain.
 
     IF io_statement IS INSTANCE OF zcl_sqlite_ast_select.
       lo_select ?= io_statement.
@@ -1299,6 +1305,9 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     ELSEIF io_statement IS INSTANCE OF zcl_sqlite_ast_pragma.
       lo_pragma ?= io_statement.
       rs_result = query_pragma( lo_pragma ).
+    ELSEIF io_statement IS INSTANCE OF zcl_sqlite_ast_explain.
+      lo_explain ?= io_statement.
+      rs_result = query_explain( lo_explain ).
     ELSE.
       RAISE EXCEPTION TYPE zcx_sqlite_error
         EXPORTING iv_message = 'unsupported query statement'.
@@ -2101,8 +2110,9 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD is_query_statement.
-    DATA lo_with   TYPE REF TO zcl_sqlite_ast_with.
-    DATA lo_pragma TYPE REF TO zcl_sqlite_ast_pragma.
+    DATA lo_with    TYPE REF TO zcl_sqlite_ast_with.
+    DATA lo_pragma  TYPE REF TO zcl_sqlite_ast_pragma.
+    DATA lo_explain TYPE REF TO zcl_sqlite_ast_explain.
 
     IF io_statement IS INSTANCE OF zcl_sqlite_ast_select
         OR io_statement IS INSTANCE OF zcl_sqlite_ast_values
@@ -2115,6 +2125,9 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     ELSEIF io_statement IS INSTANCE OF zcl_sqlite_ast_pragma.
       lo_pragma ?= io_statement.
       rv_result = lo_pragma->returns_rows( ).
+    ELSEIF io_statement IS INSTANCE OF zcl_sqlite_ast_explain.
+      lo_explain ?= io_statement.
+      rv_result = lo_explain->is_query_plan( ).
     ENDIF.
   ENDMETHOD.
 
@@ -2848,6 +2861,53 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     IF mv_auto_commit_work = abap_true.
       COMMIT WORK.
     ENDIF.
+  ENDMETHOD.
+
+  METHOD query_explain.
+    DATA lo_statement TYPE REF TO zcl_sqlite_ast_node.
+    DATA lo_select    TYPE REF TO zcl_sqlite_ast_select.
+    DATA lo_planner   TYPE REF TO zcl_sqlite_planner.
+    DATA lt_plan      TYPE zcl_sqlite_planner=>ty_plan_rows.
+    DATA ls_plan      TYPE zcl_sqlite_planner=>ty_plan_row.
+    DATA lt_row       TYPE ty_row.
+    DATA lv_number    TYPE int8.
+
+    check_open( ).
+
+    IF io_statement->is_query_plan( ) = abap_false.
+      RAISE EXCEPTION TYPE zcx_sqlite_error
+        EXPORTING iv_message = 'only EXPLAIN QUERY PLAN is supported'.
+    ENDIF.
+
+    lo_statement = io_statement->get_statement( ).
+    IF lo_statement IS NOT INSTANCE OF zcl_sqlite_ast_select.
+      RAISE EXCEPTION TYPE zcx_sqlite_error
+        EXPORTING iv_message = 'only SELECT statements are supported'.
+    ENDIF.
+    lo_select ?= lo_statement.
+
+    lo_planner = NEW zcl_sqlite_planner(
+      io_schema = mo_schema
+      it_from   = lo_select->get_from( )
+      io_where  = lo_select->get_where( ) ).
+    lt_plan = lo_planner->query_plan( ).
+
+    APPEND 'id' TO rs_result-columns.
+    APPEND 'parent' TO rs_result-columns.
+    APPEND 'notused' TO rs_result-columns.
+    APPEND 'detail' TO rs_result-columns.
+
+    LOOP AT lt_plan INTO ls_plan.
+      CLEAR lt_row.
+      lv_number = ls_plan-id.
+      APPEND zcl_sqlite_value=>integer( lv_number ) TO lt_row.
+      lv_number = ls_plan-parent.
+      APPEND zcl_sqlite_value=>integer( lv_number ) TO lt_row.
+      lv_number = ls_plan-notused.
+      APPEND zcl_sqlite_value=>integer( lv_number ) TO lt_row.
+      APPEND zcl_sqlite_value=>text( ls_plan-detail ) TO lt_row.
+      APPEND lt_row TO rs_result-rows.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD query_pragma.

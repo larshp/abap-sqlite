@@ -95,8 +95,9 @@ CLASS zcl_sqlite_statement IMPLEMENTATION.
     DATA lo_insert TYPE REF TO zcl_sqlite_ast_insert.
     DATA lo_update TYPE REF TO zcl_sqlite_ast_update.
     DATA lo_delete TYPE REF TO zcl_sqlite_ast_delete.
-    DATA lo_with   TYPE REF TO zcl_sqlite_ast_with.
-    DATA lo_pragma TYPE REF TO zcl_sqlite_ast_pragma.
+    DATA lo_with    TYPE REF TO zcl_sqlite_ast_with.
+    DATA lo_pragma  TYPE REF TO zcl_sqlite_ast_pragma.
+    DATA lo_explain TYPE REF TO zcl_sqlite_ast_explain.
 
     IF io_statement IS INSTANCE OF zcl_sqlite_ast_select
         OR io_statement IS INSTANCE OF zcl_sqlite_ast_values
@@ -118,6 +119,9 @@ CLASS zcl_sqlite_statement IMPLEMENTATION.
     ELSEIF io_statement IS INSTANCE OF zcl_sqlite_ast_pragma.
       lo_pragma ?= io_statement.
       rv_rows = lo_pragma->returns_rows( ).
+    ELSEIF io_statement IS INSTANCE OF zcl_sqlite_ast_explain.
+      lo_explain ?= io_statement.
+      rv_rows = lo_explain->is_query_plan( ).
     ENDIF.
   ENDMETHOD.
 

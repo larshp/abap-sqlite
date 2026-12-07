@@ -2167,6 +2167,66 @@ const queryDefinitions = [
     database: "small.db",
     sql: "PRAGMA application_id",
   },
+  {
+    name: "explain.constant",
+    database: "small.db",
+    sql: "EXPLAIN QUERY PLAN SELECT 1",
+  },
+  {
+    name: "explain.scan",
+    database: "small.db",
+    sql: "EXPLAIN QUERY PLAN SELECT id FROM items WHERE name = 'beta'",
+  },
+  {
+    name: "explain.scan_alias",
+    database: "small.db",
+    sql: "EXPLAIN QUERY PLAN SELECT id FROM items AS i WHERE i.id = 1",
+  },
+  {
+    name: "explain.rowid_equal",
+    database: "small.db",
+    sql: "EXPLAIN QUERY PLAN SELECT id FROM items WHERE id = 2",
+  },
+  {
+    name: "explain.rowid_range",
+    database: "small.db",
+    sql: "EXPLAIN QUERY PLAN SELECT id FROM items WHERE id BETWEEN 2 AND 3",
+  },
+  {
+    name: "explain.rowid_lower",
+    database: "small.db",
+    sql: "EXPLAIN QUERY PLAN SELECT id FROM items WHERE id >= 2",
+  },
+  {
+    name: "explain.scan_table",
+    database: "many_indexes.db",
+    sql: "EXPLAIN QUERY PLAN SELECT * FROM m",
+  },
+  {
+    name: "explain.index_equal",
+    database: "many_indexes.db",
+    sql: "EXPLAIN QUERY PLAN SELECT * FROM m WHERE b = 2",
+  },
+  {
+    name: "explain.index_text_equal",
+    database: "many_indexes.db",
+    sql: "EXPLAIN QUERY PLAN SELECT * FROM m WHERE c = 'c1'",
+  },
+  {
+    name: "explain.index_range",
+    database: "many_indexes.db",
+    sql: "EXPLAIN QUERY PLAN SELECT * FROM m WHERE b > 2",
+  },
+  {
+    name: "explain.index_text_range",
+    database: "many_indexes.db",
+    sql: "EXPLAIN QUERY PLAN SELECT * FROM m WHERE c > 'c1'",
+  },
+  {
+    name: "explain.index_text_both",
+    database: "many_indexes.db",
+    sql: "EXPLAIN QUERY PLAN SELECT * FROM m WHERE c > 'c1' AND c < 'c9'",
+  },
 ];
 
 // Deterministic bulk cases keep the differential corpus broad enough to catch
@@ -2454,7 +2514,7 @@ function queryResult(db, definition) {
   }
   statement.free();
 
-  if (/^\s*PRAGMA\b/i.test(sql)) {
+  if (/^\s*(PRAGMA|EXPLAIN)\b/i.test(sql)) {
     return {
       columns,
       rows: values.map(row => row.map(value => {

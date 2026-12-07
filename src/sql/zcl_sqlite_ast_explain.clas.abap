@@ -12,6 +12,12 @@ CLASS zcl_sqlite_ast_explain DEFINITION
 
     METHODS dump REDEFINITION.
 
+    METHODS is_query_plan
+      RETURNING VALUE(rv_query_plan) TYPE abap_bool.
+
+    METHODS get_statement
+      RETURNING VALUE(ro_statement) TYPE REF TO zcl_sqlite_ast_node.
+
   PRIVATE SECTION.
     DATA mv_query_plan TYPE abap_bool.
     DATA mo_statement  TYPE REF TO zcl_sqlite_ast_node.
@@ -33,6 +39,14 @@ CLASS zcl_sqlite_ast_explain IMPLEMENTATION.
       rv_text = rv_text && |QUERY PLAN |.
     ENDIF.
     rv_text = rv_text && mo_statement->dump( ).
+  ENDMETHOD.
+
+  METHOD is_query_plan.
+    rv_query_plan = mv_query_plan.
+  ENDMETHOD.
+
+  METHOD get_statement.
+    ro_statement = mo_statement.
   ENDMETHOD.
 
 ENDCLASS.

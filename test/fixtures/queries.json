@@ -10652,6 +10652,378 @@
       ]
     },
     {
+      "name": "explain.constant",
+      "database": "fixtures/small.db",
+      "sql": "EXPLAIN QUERY PLAN SELECT 1",
+      "columns": [
+        "id",
+        "parent",
+        "notused",
+        "detail"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "text",
+            "value": "SCAN CONSTANT ROW"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "explain.scan",
+      "database": "fixtures/small.db",
+      "sql": "EXPLAIN QUERY PLAN SELECT id FROM items WHERE name = 'beta'",
+      "columns": [
+        "id",
+        "parent",
+        "notused",
+        "detail"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "2"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "integer",
+            "value": "216"
+          },
+          {
+            "type": "text",
+            "value": "SCAN items"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "explain.scan_alias",
+      "database": "fixtures/small.db",
+      "sql": "EXPLAIN QUERY PLAN SELECT id FROM items AS i WHERE i.id = 1",
+      "columns": [
+        "id",
+        "parent",
+        "notused",
+        "detail"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "2"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "integer",
+            "value": "33"
+          },
+          {
+            "type": "text",
+            "value": "SEARCH i USING INTEGER PRIMARY KEY (rowid=?)"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "explain.rowid_equal",
+      "database": "fixtures/small.db",
+      "sql": "EXPLAIN QUERY PLAN SELECT id FROM items WHERE id = 2",
+      "columns": [
+        "id",
+        "parent",
+        "notused",
+        "detail"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "2"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "integer",
+            "value": "33"
+          },
+          {
+            "type": "text",
+            "value": "SEARCH items USING INTEGER PRIMARY KEY (rowid=?)"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "explain.rowid_range",
+      "database": "fixtures/small.db",
+      "sql": "EXPLAIN QUERY PLAN SELECT id FROM items WHERE id BETWEEN 2 AND 3",
+      "columns": [
+        "id",
+        "parent",
+        "notused",
+        "detail"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "2"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "integer",
+            "value": "156"
+          },
+          {
+            "type": "text",
+            "value": "SEARCH items USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "explain.rowid_lower",
+      "database": "fixtures/small.db",
+      "sql": "EXPLAIN QUERY PLAN SELECT id FROM items WHERE id >= 2",
+      "columns": [
+        "id",
+        "parent",
+        "notused",
+        "detail"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "2"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "integer",
+            "value": "196"
+          },
+          {
+            "type": "text",
+            "value": "SEARCH items USING INTEGER PRIMARY KEY (rowid>?)"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "explain.scan_table",
+      "database": "fixtures/many_indexes.db",
+      "sql": "EXPLAIN QUERY PLAN SELECT * FROM m",
+      "columns": [
+        "id",
+        "parent",
+        "notused",
+        "detail"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "2"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "integer",
+            "value": "216"
+          },
+          {
+            "type": "text",
+            "value": "SCAN m"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "explain.index_equal",
+      "database": "fixtures/many_indexes.db",
+      "sql": "EXPLAIN QUERY PLAN SELECT * FROM m WHERE b = 2",
+      "columns": [
+        "id",
+        "parent",
+        "notused",
+        "detail"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "3"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "integer",
+            "value": "61"
+          },
+          {
+            "type": "text",
+            "value": "SEARCH m USING INDEX m_b (b=?)"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "explain.index_text_equal",
+      "database": "fixtures/many_indexes.db",
+      "sql": "EXPLAIN QUERY PLAN SELECT * FROM m WHERE c = 'c1'",
+      "columns": [
+        "id",
+        "parent",
+        "notused",
+        "detail"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "3"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "integer",
+            "value": "62"
+          },
+          {
+            "type": "text",
+            "value": "SEARCH m USING INDEX m_c (c=?)"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "explain.index_range",
+      "database": "fixtures/many_indexes.db",
+      "sql": "EXPLAIN QUERY PLAN SELECT * FROM m WHERE b > 2",
+      "columns": [
+        "id",
+        "parent",
+        "notused",
+        "detail"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "3"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "integer",
+            "value": "203"
+          },
+          {
+            "type": "text",
+            "value": "SEARCH m USING INDEX m_b (b>?)"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "explain.index_text_range",
+      "database": "fixtures/many_indexes.db",
+      "sql": "EXPLAIN QUERY PLAN SELECT * FROM m WHERE c > 'c1'",
+      "columns": [
+        "id",
+        "parent",
+        "notused",
+        "detail"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "3"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "integer",
+            "value": "205"
+          },
+          {
+            "type": "text",
+            "value": "SEARCH m USING INDEX m_c (c>?)"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "explain.index_text_both",
+      "database": "fixtures/many_indexes.db",
+      "sql": "EXPLAIN QUERY PLAN SELECT * FROM m WHERE c > 'c1' AND c < 'c9'",
+      "columns": [
+        "id",
+        "parent",
+        "notused",
+        "detail"
+      ],
+      "rows": [
+        [
+          {
+            "type": "integer",
+            "value": "3"
+          },
+          {
+            "type": "integer",
+            "value": "0"
+          },
+          {
+            "type": "integer",
+            "value": "165"
+          },
+          {
+            "type": "text",
+            "value": "SEARCH m USING INDEX m_c (c>? AND c<?)"
+          }
+        ]
+      ]
+    },
+    {
       "name": "generated.many_a_0_0",
       "database": "fixtures/many_indexes.db",
       "sql": "SELECT id, a, b, c FROM m WHERE a = 'a' ORDER BY id",

@@ -21,6 +21,15 @@ CLASS ltcl_database DEFINITION FINAL FOR TESTING
     METHODS subqueries FOR TESTING RAISING zcx_sqlite_error.
     METHODS planner_access_paths FOR TESTING RAISING zcx_sqlite_error.
     METHODS planner_execution FOR TESTING RAISING zcx_sqlite_error.
+    METHODS explain_query_plan FOR TESTING RAISING zcx_sqlite_error.
+    METHODS assert_plan_row
+      IMPORTING io_database TYPE REF TO zcl_sqlite_database
+                iv_sql      TYPE string
+                iv_id       TYPE i
+                iv_parent   TYPE i
+                iv_notused  TYPE i
+                iv_detail   TYPE string
+      RAISING   zcx_sqlite_error.
     METHODS update_without_rowid FOR TESTING RAISING zcx_sqlite_error.
 ENDCLASS.
 
@@ -792,6 +801,181 @@ CLASS ltcl_database IMPLEMENTATION.
       exp = |SCAN wr|
       msg = 'without rowid stays a full scan' ).
     lo_database->close( ).
+  ENDMETHOD.
+
+  METHOD explain_query_plan.
+    DATA lo_database  TYPE REF TO zcl_sqlite_database.
+    DATA lo_statement TYPE REF TO zif_sqlite_statement.
+    DATA lo_error     TYPE REF TO zcx_sqlite_error.
+
+    lo_database = zcl_sqlite_database=>open( 'fixtures/small.db' ).
+
+    assert_plan_row(
+      io_database = lo_database
+      iv_sql      = 'EXPLAIN QUERY PLAN SELECT id FROM items WHERE id = 2'
+      iv_id       = 2
+      iv_parent   = 0
+      iv_notused  = 33
+      iv_detail   = 'SEARCH items USING INTEGER PRIMARY KEY (rowid=?)' ).
+
+    assert_plan_row(
+      io_database = lo_database
+      iv_sql      = 'EXPLAIN QUERY PLAN SELECT id FROM items WHERE id BETWEEN 2 AND 3'
+      iv_id       = 2
+      iv_parent   = 0
+      iv_notused  = 156
+      iv_detail   = 'SEARCH items USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)' ).
+
+    assert_plan_row(
+      io_database = lo_database
+      iv_sql      = 'EXPLAIN QUERY PLAN SELECT id FROM items WHERE id >= 2'
+      iv_id       = 2
+      iv_parent   = 0
+      iv_notused  = 196
+      iv_detail   = 'SEARCH items USING INTEGER PRIMARY KEY (rowid>?)' ).
+
+    assert_plan_row(
+      io_database = lo_database
+      iv_sql      = |EXPLAIN QUERY PLAN SELECT id FROM items WHERE name = 'beta'|
+      iv_id       = 2
+      iv_parent   = 0
+      iv_notused  = 216
+      iv_detail   = 'SCAN items' ).
+
+    assert_plan_row(
+      io_database = lo_database
+      iv_sql      = 'EXPLAIN QUERY PLAN SELECT id FROM items AS i WHERE i.id = 1'
+      iv_id       = 2
+      iv_parent   = 0
+      iv_notused  = 33
+      iv_detail   = 'SEARCH i USING INTEGER PRIMARY KEY (rowid=?)' ).
+
+    assert_plan_row(
+      io_database = lo_database
+      iv_sql      = 'EXPLAIN QUERY PLAN SELECT 1'
+      iv_id       = 1
+      iv_parent   = 0
+      iv_notused  = 0
+      iv_detail   = 'SCAN CONSTANT ROW' ).
+
+    lo_statement = lo_database->prepare( 'EXPLAIN QUERY PLAN SELECT * FROM items WHERE id = 2' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_statement->step( )
+      exp = abap_true
+      msg = 'prepared explain step' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_statement->column_name( 4 )
+      exp = 'detail'
+      msg = 'prepared explain detail column' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_statement->column_value( 4 )->as_text( )
+      exp = 'SEARCH items USING INTEGER PRIMARY KEY (rowid=?)'
+      msg = 'prepared explain detail value' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_statement->step( )
+      exp = abap_false
+      msg = 'prepared explain has one row' ).
+
+    lo_database->close( ).
+
+    lo_database = zcl_sqlite_database=>open( 'fixtures/many_indexes.db' ).
+
+    assert_plan_row(
+      io_database = lo_database
+      iv_sql      = 'EXPLAIN QUERY PLAN SELECT * FROM m WHERE b = 2'
+      iv_id       = 3
+      iv_parent   = 0
+      iv_notused  = 61
+      iv_detail   = 'SEARCH m USING INDEX m_b (b=?)' ).
+
+    assert_plan_row(
+      io_database = lo_database
+      iv_sql      = |EXPLAIN QUERY PLAN SELECT * FROM m WHERE c = 'c1'|
+      iv_id       = 3
+      iv_parent   = 0
+      iv_notused  = 62
+      iv_detail   = 'SEARCH m USING INDEX m_c (c=?)' ).
+
+    assert_plan_row(
+      io_database = lo_database
+      iv_sql      = |EXPLAIN QUERY PLAN SELECT * FROM m WHERE c > 'c1' AND c < 'c9'|
+      iv_id       = 3
+      iv_parent   = 0
+      iv_notused  = 165
+      iv_detail   = 'SEARCH m USING INDEX m_c (c>? AND c<?)' ).
+
+    TRY.
+        lo_database->query( 'EXPLAIN QUERY PLAN INSERT INTO m VALUES (1, 2, 3, 4)' ).
+        cl_abap_unit_assert=>fail( 'expected EXPLAIN QUERY PLAN of INSERT to be rejected' ).
+      CATCH zcx_sqlite_error INTO lo_error.
+        cl_abap_unit_assert=>assert_equals(
+          act = lo_error->message
+          exp = 'only SELECT statements are supported'
+          msg = 'explain insert error' ).
+    ENDTRY.
+
+    lo_database->close( ).
+  ENDMETHOD.
+
+  METHOD assert_plan_row.
+    DATA rs_result TYPE zcl_sqlite_database=>ty_result.
+    DATA ls_row    TYPE zcl_sqlite_record=>ty_values.
+    DATA lo_value  TYPE REF TO zcl_sqlite_value.
+    DATA lv_name   TYPE string.
+
+    rs_result = io_database->query( iv_sql ).
+
+    cl_abap_unit_assert=>assert_equals(
+      act = lines( rs_result-columns )
+      exp = 4
+      msg = |{ iv_sql }: column count| ).
+    READ TABLE rs_result-columns INTO lv_name INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lv_name
+      exp = 'id'
+      msg = |{ iv_sql }: id column| ).
+    READ TABLE rs_result-columns INTO lv_name INDEX 2.
+    cl_abap_unit_assert=>assert_equals(
+      act = lv_name
+      exp = 'parent'
+      msg = |{ iv_sql }: parent column| ).
+    READ TABLE rs_result-columns INTO lv_name INDEX 3.
+    cl_abap_unit_assert=>assert_equals(
+      act = lv_name
+      exp = 'notused'
+      msg = |{ iv_sql }: notused column| ).
+    READ TABLE rs_result-columns INTO lv_name INDEX 4.
+    cl_abap_unit_assert=>assert_equals(
+      act = lv_name
+      exp = 'detail'
+      msg = |{ iv_sql }: detail column| ).
+
+    cl_abap_unit_assert=>assert_equals(
+      act = lines( rs_result-rows )
+      exp = 1
+      msg = |{ iv_sql }: row count| ).
+
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = iv_id
+      msg = |{ iv_sql }: id| ).
+    READ TABLE ls_row INTO lo_value INDEX 2.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = iv_parent
+      msg = |{ iv_sql }: parent| ).
+    READ TABLE ls_row INTO lo_value INDEX 3.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = iv_notused
+      msg = |{ iv_sql }: notused| ).
+    READ TABLE ls_row INTO lo_value INDEX 4.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_text( )
+      exp = iv_detail
+      msg = |{ iv_sql }: detail| ).
   ENDMETHOD.
 
   METHOD planner_execution.
