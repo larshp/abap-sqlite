@@ -644,7 +644,7 @@ The order in this phase is flexible. Each milestone adds its cases to the differ
 | Milestone | Scope | Done when |
 |-----------|-------|-----------|
 | ✅ M8.1 Concurrency | Two sessions on the same file. Writer locking, `SQLITE_BUSY` on conflict, reader cache invalidation through the change counter. | Two-session tests pass |
-| M8.2 Corruption handling | Detect and raise `SQLITE_CORRUPT`, never a short dump | Fuzzing page bytes on the fixtures gives no dumps |
+| ✅ M8.2 Corruption handling | Detect and raise `SQLITE_CORRUPT`, never a short dump | Fuzzing page bytes on the fixtures gives no dumps |
 | M8.3 integrity_check | Our own `PRAGMA integrity_check` | Results agree with sql.js on good and broken files |
 | M8.4 Profiling and optimization | Page cache sizing, avoid `xstring` copies (offset-based readers), batch `MODIFY ... FROM TABLE` on flush, hot paths (record decode, comparisons) | Measurable gains over the M0.7 baseline |
 | M8.5 Benchmarks in CI | Rows/sec for insert, point lookup, scan | Tracked for regressions |

@@ -12,7 +12,8 @@
     "fixtures": "node test/tools/make-fixtures.mjs",
     "verify": "node test/tools/export-and-verify.mjs",
     "sqllogictest": "node test/tools/sqllogictest.mjs",
-    "test": "npm run lint && npm run unit && npm run sqllogictest && npm run verify"
+    "fuzz": "node test/tools/fuzz-corruption.mjs",
+    "test": "npm run lint && npm run unit && npm run fuzz && npm run sqllogictest && npm run verify"
   },
   "dependencies": {
     "@abaplint/cli": "^2.120.136",
