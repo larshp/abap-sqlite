@@ -37,12 +37,15 @@ CLASS zcl_sqlite_vfs_table DEFINITION
       RETURNING VALUE(rv_size) TYPE i.
 
     METHODS lock_file
-      IMPORTING iv_name  TYPE string
-                iv_level TYPE i.
+      IMPORTING iv_name           TYPE string
+                iv_level          TYPE i
+                iv_owner          TYPE i
+      RETURNING VALUE(rv_granted) TYPE abap_bool.
 
     METHODS unlock_file
       IMPORTING iv_name  TYPE string
-                iv_level TYPE i.
+                iv_level TYPE i
+                iv_owner TYPE i.
 
     METHODS lock_level
       IMPORTING iv_name         TYPE string
@@ -73,11 +76,15 @@ CLASS zcl_sqlite_vfs_table DEFINITION
     TYPES: BEGIN OF ty_lock,
              name  TYPE string,
              level TYPE i,
+             owner TYPE i,
            END OF ty_lock.
     TYPES ty_locks TYPE HASHED TABLE OF ty_lock WITH UNIQUE KEY name.
 
     DATA mt_blocks TYPE ty_blocks.
-    DATA mt_locks TYPE ty_locks.
+* locks are shared by every VFS instance in this ABAP session; on a real
+* SAP system SELECT FOR UPDATE adds the cross-session lock
+    CLASS-DATA mt_locks TYPE ty_locks.
+    CLASS-DATA gv_next_owner TYPE i.
     DATA mv_prefix TYPE string.
 
     METHODS db_name
@@ -164,10 +171,16 @@ CLASS zcl_sqlite_vfs_table IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_sqlite_vfs~open.
+    DATA lv_owner TYPE i.
+
     ensure_file( iv_name ).
 
-    ro_file = NEW zcl_sqlite_file_table( io_vfs  = me
-                                         iv_name = iv_name ).
+    gv_next_owner = gv_next_owner + 1.
+    lv_owner = gv_next_owner.
+
+    ro_file = NEW zcl_sqlite_file_table( io_vfs   = me
+                                         iv_name  = iv_name
+                                         iv_owner = lv_owner ).
   ENDMETHOD.
 
   METHOD zif_sqlite_vfs~exists.
@@ -181,9 +194,12 @@ CLASS zcl_sqlite_vfs_table IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_sqlite_vfs~delete.
+    DATA lv_name TYPE zsqlite_files-filename.
+
     delete_blocks( iv_name = iv_name
                    iv_from = 0 ).
-    DELETE mt_locks WHERE name = iv_name.
+    lv_name = db_name( iv_name ).
+    DELETE mt_locks WHERE name = lv_name.
   ENDMETHOD.
 
   METHOD zif_sqlite_vfs~list.
@@ -222,10 +238,10 @@ CLASS zcl_sqlite_vfs_table IMPLEMENTATION.
     DELETE mt_blocks WHERE name = iv_name.
     DELETE mt_blocks WHERE name = iv_new_name.
 
-    READ TABLE mt_locks INTO ls_lock WITH KEY name = iv_name.
+    READ TABLE mt_locks INTO ls_lock WITH KEY name = lv_old_name.
     IF sy-subrc = 0.
-      DELETE mt_locks WHERE name = iv_name.
-      ls_lock-name = iv_new_name.
+      DELETE mt_locks WHERE name = lv_old_name.
+      ls_lock-name = lv_new_name.
       INSERT ls_lock INTO TABLE mt_locks.
     ENDIF.
   ENDMETHOD.
@@ -444,9 +460,14 @@ CLASS zcl_sqlite_vfs_table IMPLEMENTATION.
     DATA lv_name TYPE zsqlite_files-filename.
     DATA lv_take_row_lock TYPE abap_bool.
 
-    READ TABLE mt_locks INTO ls_lock WITH KEY name = iv_name.
+    lv_name = db_name( iv_name ).
+    READ TABLE mt_locks INTO ls_lock WITH KEY name = lv_name.
     IF sy-subrc = 0.
+      IF ls_lock-owner <> iv_owner.
+        RETURN.
+      ENDIF.
       IF iv_level <= ls_lock-level.
+        rv_granted = abap_true.
         RETURN.
       ENDIF.
       lv_take_row_lock = boolc(
@@ -457,10 +478,12 @@ CLASS zcl_sqlite_vfs_table IMPLEMENTATION.
     ELSE.
       lv_take_row_lock = boolc(
         iv_level >= zif_sqlite_file=>c_lock_reserved ).
-      ls_lock-name = iv_name.
+      ls_lock-name = lv_name.
       ls_lock-level = iv_level.
+      ls_lock-owner = iv_owner.
       INSERT ls_lock INTO TABLE mt_locks.
     ENDIF.
+    rv_granted = abap_true.
 
     IF lv_take_row_lock = abap_false.
       RETURN.
@@ -473,7 +496,6 @@ CLASS zcl_sqlite_vfs_table IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    lv_name = db_name( iv_name ).
     SELECT SINGLE FOR UPDATE mandt, filename, blockno, data
       FROM zsqlite_files
       INTO @ls_file
@@ -483,14 +505,19 @@ CLASS zcl_sqlite_vfs_table IMPLEMENTATION.
 
   METHOD unlock_file.
     DATA ls_lock TYPE ty_lock.
+    DATA lv_name TYPE zsqlite_files-filename.
 
-    READ TABLE mt_locks INTO ls_lock WITH KEY name = iv_name.
-    IF sy-subrc <> 0 OR iv_level >= ls_lock-level.
+    lv_name = db_name( iv_name ).
+    READ TABLE mt_locks INTO ls_lock WITH KEY name = lv_name.
+    IF sy-subrc <> 0 OR ls_lock-owner <> iv_owner.
+      RETURN.
+    ENDIF.
+    IF iv_level >= ls_lock-level.
       RETURN.
     ENDIF.
 
     IF iv_level = zif_sqlite_file=>c_lock_none.
-      DELETE mt_locks WHERE name = iv_name.
+      DELETE mt_locks WHERE name = lv_name.
     ELSE.
       ls_lock-level = iv_level.
       MODIFY TABLE mt_locks FROM ls_lock.
@@ -499,8 +526,10 @@ CLASS zcl_sqlite_vfs_table IMPLEMENTATION.
 
   METHOD lock_level.
     DATA ls_lock TYPE ty_lock.
+    DATA lv_name TYPE zsqlite_files-filename.
 
-    READ TABLE mt_locks INTO ls_lock WITH KEY name = iv_name.
+    lv_name = db_name( iv_name ).
+    READ TABLE mt_locks INTO ls_lock WITH KEY name = lv_name.
     IF sy-subrc = 0.
       rv_level = ls_lock-level.
     ENDIF.
@@ -543,7 +572,39 @@ CLASS zcl_sqlite_vfs_table IMPLEMENTATION.
   METHOD get_block.
     DATA ls_block TYPE ty_block.
     DATA lv_data TYPE xstring.
+    DATA lv_exists TYPE abap_bool.
     DATA lv_name TYPE zsqlite_files-filename.
+
+* block 0 holds the change counter. Read it from the database every time so
+* a session with its own block cache notices a commit from another session,
+* and drop the cache when the header changed.
+    IF iv_blockno = 0.
+      lv_name = db_name( iv_name ).
+      SELECT SINGLE data FROM zsqlite_files INTO @lv_data
+        WHERE filename = @lv_name AND blockno = 0.
+      IF sy-subrc = 0.
+        lv_exists = abap_true.
+      ELSE.
+        lv_data = zero_bytes( c_block_size ).
+        lv_exists = abap_false.
+      ENDIF.
+
+      READ TABLE mt_blocks INTO ls_block WITH KEY name = iv_name blockno = 0.
+      IF sy-subrc = 0 AND ls_block-exists = lv_exists
+          AND ls_block-data = lv_data.
+        rv_data = lv_data.
+        RETURN.
+      ENDIF.
+
+      DELETE mt_blocks WHERE name = iv_name.
+      ls_block-name = iv_name.
+      ls_block-blockno = 0.
+      ls_block-data = lv_data.
+      ls_block-exists = lv_exists.
+      INSERT ls_block INTO TABLE mt_blocks.
+      rv_data = lv_data.
+      RETURN.
+    ENDIF.
 
     READ TABLE mt_blocks INTO ls_block WITH KEY name = iv_name blockno = iv_blockno.
     IF sy-subrc = 0.

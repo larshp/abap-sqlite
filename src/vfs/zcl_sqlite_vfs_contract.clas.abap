@@ -501,6 +501,7 @@ CLASS zcl_sqlite_vfs_contract IMPLEMENTATION.
   METHOD check_locking.
     DATA lo_vfs TYPE REF TO zif_sqlite_vfs.
     DATA lo_file TYPE REF TO zif_sqlite_file.
+    DATA lo_other TYPE REF TO zif_sqlite_file.
 
     lo_vfs = create_vfs( ).
     lo_file = lo_vfs->open( 'locked' ).
@@ -513,6 +514,20 @@ CLASS zcl_sqlite_vfs_contract IMPLEMENTATION.
     lo_file->lock( zif_sqlite_file=>c_lock_exclusive ).
     lo_file->unlock( zif_sqlite_file=>c_lock_shared ).
     lo_file->unlock( zif_sqlite_file=>c_lock_none ).
+
+* a second handle sees the file but cannot take a conflicting write lock
+    lo_other = lo_vfs->open( 'locked' ).
+    lo_file->lock( zif_sqlite_file=>c_lock_reserved ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_other->lock( zif_sqlite_file=>c_lock_reserved )
+      exp = abap_false
+      msg = 'second handle gets no conflicting lock' ).
+    lo_file->unlock( zif_sqlite_file=>c_lock_none ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_other->lock( zif_sqlite_file=>c_lock_reserved )
+      exp = abap_true
+      msg = 'second handle gets the lock after release' ).
+    lo_other->unlock( zif_sqlite_file=>c_lock_none ).
 
     check_read_result(
       io_file   = lo_file

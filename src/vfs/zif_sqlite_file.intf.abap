@@ -23,6 +23,12 @@ INTERFACE zif_sqlite_file
   CONSTANTS c_lock_pending TYPE i VALUE 3.
   CONSTANTS c_lock_exclusive TYPE i VALUE 4.
 
+* lock returns abap_true when the lock was granted. It returns abap_false
+* when another handle on the same file holds a conflicting lock.
+  METHODS lock
+    IMPORTING iv_level          TYPE i
+    RETURNING VALUE(rv_granted) TYPE abap_bool.
+
   METHODS read
     IMPORTING iv_offset        TYPE i
               iv_amount        TYPE i
@@ -42,9 +48,6 @@ INTERFACE zif_sqlite_file
     RETURNING VALUE(rv_size) TYPE i.
 
   METHODS sync.
-
-  METHODS lock
-    IMPORTING iv_level TYPE i.
 
   METHODS unlock
     IMPORTING iv_level TYPE i.

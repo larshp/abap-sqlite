@@ -9,12 +9,14 @@ CLASS zcl_sqlite_file_table DEFINITION
     INTERFACES zif_sqlite_file.
 
     METHODS constructor
-      IMPORTING io_vfs  TYPE REF TO zcl_sqlite_vfs_table
-                iv_name TYPE string.
+      IMPORTING io_vfs   TYPE REF TO zcl_sqlite_vfs_table
+                iv_name  TYPE string
+                iv_owner TYPE i.
 
   PRIVATE SECTION.
     DATA mo_vfs TYPE REF TO zcl_sqlite_vfs_table.
     DATA mv_name TYPE string.
+    DATA mv_owner TYPE i.
 ENDCLASS.
 
 
@@ -23,6 +25,7 @@ CLASS zcl_sqlite_file_table IMPLEMENTATION.
   METHOD constructor.
     mo_vfs = io_vfs.
     mv_name = iv_name.
+    mv_owner = iv_owner.
   ENDMETHOD.
 
   METHOD zif_sqlite_file~read.
@@ -52,15 +55,17 @@ CLASS zcl_sqlite_file_table IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_sqlite_file~lock.
-    mo_vfs->lock_file(
+    rv_granted = mo_vfs->lock_file(
       iv_name  = mv_name
-      iv_level = iv_level ).
+      iv_level = iv_level
+      iv_owner = mv_owner ).
   ENDMETHOD.
 
   METHOD zif_sqlite_file~unlock.
     mo_vfs->unlock_file(
       iv_name  = mv_name
-      iv_level = iv_level ).
+      iv_level = iv_level
+      iv_owner = mv_owner ).
   ENDMETHOD.
 
   METHOD zif_sqlite_file~close.

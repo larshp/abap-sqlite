@@ -562,6 +562,9 @@ CLASS zcl_sqlite_database DEFINITION
     METHODS check_open
       RAISING zcx_sqlite_error.
 
+    METHODS refresh_external
+      RAISING zcx_sqlite_error.
+
     METHODS assign_field
       IMPORTING io_value TYPE REF TO zcl_sqlite_value
       CHANGING  cv_field TYPE any
@@ -1337,6 +1340,23 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     ENDIF.
   ENDMETHOD.
 
+  METHOD refresh_external.
+    DATA ls_before TYPE zcl_sqlite_header=>ty_header.
+
+    IF mo_pager IS NOT BOUND.
+      RETURN.
+    ENDIF.
+
+    ls_before = mo_pager->header( ).
+    IF mo_pager->refresh( ) = abap_false.
+      RETURN.
+    ENDIF.
+
+    IF mo_pager->header( )-schema_cookie <> ls_before-schema_cookie.
+      mo_schema = zcl_sqlite_schema=>read( mo_pager ).
+    ENDIF.
+  ENDMETHOD.
+
   METHOD prepare.
     check_open( ).
 
@@ -1351,6 +1371,7 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     DATA ls_statement TYPE ty_statement.
 
     check_open( ).
+    refresh_external( ).
     lo_statement = zcl_sqlite_parser=>parse_statement( iv_sql ).
     IF lo_statement IS INSTANCE OF zcl_sqlite_ast_with.
       lo_with ?= lo_statement.
@@ -2418,6 +2439,7 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     DATA ls_result TYPE ty_result.
 
     check_open( ).
+    refresh_external( ).
     lo_statement = zcl_sqlite_parser=>parse_statement( iv_sql ).
     IF lo_statement IS INSTANCE OF zcl_sqlite_ast_with.
       lo_with ?= lo_statement.

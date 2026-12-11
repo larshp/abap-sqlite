@@ -14,6 +14,9 @@ CLASS ltcl_database DEFINITION FINAL FOR TESTING
     METHODS index_delete_all FOR TESTING RAISING zcx_sqlite_error.
     METHODS drop_table_and_index FOR TESTING RAISING zcx_sqlite_error.
     METHODS transactions FOR TESTING RAISING zcx_sqlite_error.
+    METHODS concurrency FOR TESTING RAISING zcx_sqlite_error.
+    METHODS concurrency_table FOR TESTING RAISING zcx_sqlite_error.
+    METHODS concurrency_table_instances FOR TESTING RAISING zcx_sqlite_error.
     METHODS abap_luw FOR TESTING RAISING zcx_sqlite_error.
     METHODS prepared_select FOR TESTING RAISING zcx_sqlite_error.
     METHODS prepared_dml FOR TESTING RAISING zcx_sqlite_error.
@@ -58,6 +61,12 @@ CLASS ltcl_database DEFINITION FINAL FOR TESTING
       IMPORTING io_database     TYPE REF TO zcl_sqlite_database
                 iv_sql          TYPE string
       RETURNING VALUE(rv_count) TYPE i
+      RAISING   zcx_sqlite_error.
+
+    METHODS check_concurrency
+      IMPORTING io_writer_vfs TYPE REF TO zif_sqlite_vfs
+                io_reader_vfs TYPE REF TO zif_sqlite_vfs
+                iv_name       TYPE string
       RAISING   zcx_sqlite_error.
 
 ENDCLASS.
@@ -3404,6 +3413,119 @@ CLASS ltcl_database IMPLEMENTATION.
 
     lo_database->close( ).
     lo_vfs->zif_sqlite_vfs~delete( lv_name ).
+  ENDMETHOD.
+
+  METHOD concurrency.
+    DATA lo_vfs TYPE REF TO zcl_sqlite_vfs_memory.
+
+    lo_vfs = NEW zcl_sqlite_vfs_memory( ).
+    check_concurrency(
+      io_writer_vfs = lo_vfs
+      io_reader_vfs = lo_vfs
+      iv_name       = 'concurrency.db' ).
+  ENDMETHOD.
+
+  METHOD concurrency_table.
+    DATA lo_vfs TYPE REF TO zcl_sqlite_vfs_table.
+
+    lo_vfs = NEW zcl_sqlite_vfs_table( iv_prefix = 'test/m8_1/' ).
+    check_concurrency(
+      io_writer_vfs = lo_vfs
+      io_reader_vfs = lo_vfs
+      iv_name       = 'concurrency.db' ).
+  ENDMETHOD.
+
+  METHOD concurrency_table_instances.
+    DATA lo_writer_vfs TYPE REF TO zcl_sqlite_vfs_table.
+    DATA lo_reader_vfs TYPE REF TO zcl_sqlite_vfs_table.
+
+    lo_writer_vfs = NEW zcl_sqlite_vfs_table( iv_prefix = 'test/m8_1_instances/' ).
+    lo_reader_vfs = NEW zcl_sqlite_vfs_table( iv_prefix = 'test/m8_1_instances/' ).
+    check_concurrency(
+      io_writer_vfs = lo_writer_vfs
+      io_reader_vfs = lo_reader_vfs
+      iv_name       = 'concurrency.db' ).
+  ENDMETHOD.
+
+  METHOD check_concurrency.
+    DATA lo_writer TYPE REF TO zcl_sqlite_database.
+    DATA lo_reader TYPE REF TO zcl_sqlite_database.
+    DATA lo_error  TYPE REF TO zcx_sqlite_error.
+
+    io_writer_vfs->delete( iv_name ).
+
+    lo_writer = zcl_sqlite_database=>open(
+      iv_name = iv_name
+      io_vfs  = io_writer_vfs ).
+    lo_writer->execute( 'CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT)' ).
+    lo_writer->execute( 'INSERT INTO t VALUES (1, ''one'')' ).
+
+    lo_reader = zcl_sqlite_database=>open(
+      iv_name = iv_name
+      io_vfs  = io_reader_vfs ).
+    cl_abap_unit_assert=>assert_equals(
+      act = count_rows( io_database = lo_reader
+                        iv_sql      = 'SELECT id FROM t' )
+      exp = 1
+      msg = 'reader sees the committed row' ).
+
+* the writer holds the lock until it commits
+    lo_writer->begin( ).
+    lo_writer->execute( 'INSERT INTO t VALUES (2, ''two'')' ).
+    lo_reader->begin( ).
+    TRY.
+        lo_reader->execute( 'INSERT INTO t VALUES (20, ''blocked'')' ).
+        cl_abap_unit_assert=>fail( 'second writer must get SQLITE_BUSY' ).
+      CATCH zcx_sqlite_error INTO lo_error.
+        cl_abap_unit_assert=>assert_equals(
+          act = lo_error->code
+          exp = zcx_sqlite_error=>sqlite_busy
+          msg = 'second writer error code' ).
+    ENDTRY.
+    lo_reader->rollback( ).
+    lo_writer->commit( ).
+
+* the reader had cached pages before the writer committed
+    cl_abap_unit_assert=>assert_equals(
+      act = count_rows( io_database = lo_reader
+                        iv_sql      = 'SELECT id FROM t WHERE id = 2' )
+      exp = 1
+      msg = 'reader cache is invalidated by the change counter' ).
+
+    lo_reader->begin( ).
+    lo_reader->execute( 'INSERT INTO t VALUES (3, ''three'')' ).
+    lo_reader->commit( ).
+    cl_abap_unit_assert=>assert_equals(
+      act = count_rows( io_database = lo_writer
+                        iv_sql      = 'SELECT id FROM t WHERE id = 3' )
+      exp = 1
+      msg = 'committed writer lock is released' ).
+
+* a schema change by the other session reloads the schema cache too
+    lo_reader->execute( 'CREATE TABLE u (id INTEGER)' ).
+    lo_reader->execute( 'INSERT INTO u VALUES (7)' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = count_rows( io_database = lo_writer
+                        iv_sql      = 'SELECT id FROM u' )
+      exp = 1
+      msg = 'reader schema cache is invalidated' ).
+
+* rollback releases the writer lock
+    lo_writer->begin( ).
+    lo_writer->execute( 'INSERT INTO t VALUES (4, ''four'')' ).
+    lo_writer->rollback( ).
+    lo_reader->begin( ).
+    lo_reader->execute( 'INSERT INTO t VALUES (5, ''five'')' ).
+    lo_reader->commit( ).
+    cl_abap_unit_assert=>assert_equals(
+      act = count_rows( io_database = lo_writer
+                        iv_sql      = 'SELECT id FROM t WHERE id = 5' )
+      exp = 1
+      msg = 'rollback releases the writer lock' ).
+
+    lo_reader->close( ).
+    lo_writer->close( ).
+    io_writer_vfs->delete( iv_name ).
   ENDMETHOD.
 
   METHOD abap_luw.

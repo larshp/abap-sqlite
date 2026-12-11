@@ -1,6 +1,7 @@
 * A VFS that keeps every file in memory as fixed size blocks. Lock levels
-* are tracked per file; there is no cross-session locking, it is meant for
-* tests and temporary databases.
+* are tracked per file and file handle, so two handles opened through the
+* same VFS can detect a write conflict. It is meant for tests and temporary
+* databases.
 CLASS zcl_sqlite_vfs_memory DEFINITION
   PUBLIC
   FINAL
@@ -33,12 +34,15 @@ CLASS zcl_sqlite_vfs_memory DEFINITION
       RETURNING VALUE(rv_size) TYPE i.
 
     METHODS lock_file
-      IMPORTING iv_name  TYPE string
-                iv_level TYPE i.
+      IMPORTING iv_name           TYPE string
+                iv_level          TYPE i
+                iv_owner          TYPE i
+      RETURNING VALUE(rv_granted) TYPE abap_bool.
 
     METHODS unlock_file
       IMPORTING iv_name  TYPE string
-                iv_level TYPE i.
+                iv_level TYPE i
+                iv_owner TYPE i.
 
     METHODS lock_level
       IMPORTING iv_name         TYPE string
@@ -56,6 +60,7 @@ CLASS zcl_sqlite_vfs_memory DEFINITION
     TYPES: BEGIN OF ty_lock,
              name  TYPE string,
              level TYPE i,
+             owner TYPE i,
            END OF ty_lock.
     TYPES ty_locks TYPE HASHED TABLE OF ty_lock WITH UNIQUE KEY name.
 
@@ -69,6 +74,7 @@ CLASS zcl_sqlite_vfs_memory DEFINITION
     DATA mt_files TYPE ty_files.
     DATA mt_locks TYPE ty_locks.
     DATA mt_blocks TYPE ty_blocks.
+    DATA mv_next_owner TYPE i.
 
     METHODS zero_bytes
       IMPORTING iv_count        TYPE i
@@ -100,6 +106,7 @@ CLASS zcl_sqlite_vfs_memory IMPLEMENTATION.
 
   METHOD zif_sqlite_vfs~open.
     DATA ls_file TYPE ty_file.
+    DATA lv_owner TYPE i.
 
     READ TABLE mt_files INTO ls_file WITH KEY name = iv_name.
     IF sy-subrc <> 0.
@@ -107,8 +114,12 @@ CLASS zcl_sqlite_vfs_memory IMPLEMENTATION.
       INSERT ls_file INTO TABLE mt_files.
     ENDIF.
 
-    ro_file = NEW zcl_sqlite_file_memory( io_vfs  = me
-                                          iv_name = iv_name ).
+    mv_next_owner = mv_next_owner + 1.
+    lv_owner = mv_next_owner.
+
+    ro_file = NEW zcl_sqlite_file_memory( io_vfs   = me
+                                          iv_name  = iv_name
+                                          iv_owner = lv_owner ).
   ENDMETHOD.
 
   METHOD zif_sqlite_vfs~exists.
@@ -332,23 +343,34 @@ CLASS zcl_sqlite_vfs_memory IMPLEMENTATION.
 
     READ TABLE mt_locks INTO ls_lock WITH KEY name = iv_name.
     IF sy-subrc = 0.
+      IF ls_lock-owner <> iv_owner.
+        RETURN.
+      ENDIF.
       IF iv_level <= ls_lock-level.
+        rv_granted = abap_true.
         RETURN.
       ENDIF.
       ls_lock-level = iv_level.
       MODIFY TABLE mt_locks FROM ls_lock.
-    ELSE.
-      ls_lock-name = iv_name.
-      ls_lock-level = iv_level.
-      INSERT ls_lock INTO TABLE mt_locks.
+      rv_granted = abap_true.
+      RETURN.
     ENDIF.
+
+    ls_lock-name = iv_name.
+    ls_lock-level = iv_level.
+    ls_lock-owner = iv_owner.
+    INSERT ls_lock INTO TABLE mt_locks.
+    rv_granted = abap_true.
   ENDMETHOD.
 
   METHOD unlock_file.
     DATA ls_lock TYPE ty_lock.
 
     READ TABLE mt_locks INTO ls_lock WITH KEY name = iv_name.
-    IF sy-subrc <> 0 OR iv_level >= ls_lock-level.
+    IF sy-subrc <> 0 OR ls_lock-owner <> iv_owner.
+      RETURN.
+    ENDIF.
+    IF iv_level >= ls_lock-level.
       RETURN.
     ENDIF.
 

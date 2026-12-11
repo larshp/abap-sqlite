@@ -61,7 +61,8 @@ CLASS zcl_sqlite_pager DEFINITION
 
 * increment the schema cookie that is persisted by the next commit
     METHODS bump_schema_cookie
-      RETURNING VALUE(rv_cookie) TYPE int8.
+      RETURNING VALUE(rv_cookie) TYPE int8
+      RAISING   zcx_sqlite_error.
 
 * setters persist in the database header on the next commit
     METHODS set_page_size
@@ -69,13 +70,20 @@ CLASS zcl_sqlite_pager DEFINITION
       RAISING   zcx_sqlite_error.
 
     METHODS set_user_version
-      IMPORTING iv_value TYPE int8.
+      IMPORTING iv_value TYPE int8
+      RAISING   zcx_sqlite_error.
 
     METHODS set_application_id
-      IMPORTING iv_value TYPE int8.
+      IMPORTING iv_value TYPE int8
+      RAISING   zcx_sqlite_error.
 
     METHODS commit
       RAISING zcx_sqlite_error.
+
+* drop the page cache and reload the header when another session committed
+    METHODS refresh
+      RETURNING VALUE(rv_changed) TYPE abap_bool
+      RAISING   zcx_sqlite_error.
 
     METHODS rollback.
 
@@ -153,9 +161,11 @@ CLASS zcl_sqlite_pager DEFINITION
     DATA mv_statement_page_size TYPE i.
     DATA mv_statement_header_dirty TYPE abap_bool.
 
-    METHODS ensure_snapshot.
+    METHODS ensure_snapshot
+      RAISING zcx_sqlite_error.
 
-    METHODS ensure_write_lock.
+    METHODS ensure_write_lock
+      RAISING zcx_sqlite_error.
 
     METHODS release_write_lock.
 
@@ -602,6 +612,13 @@ CLASS zcl_sqlite_pager IMPLEMENTATION.
       RETURN.
     ENDIF.
 
+    ensure_write_lock( ).
+    IF mo_file->lock( zif_sqlite_file=>c_lock_exclusive ) = abap_false.
+      fail( iv_code    = zcx_sqlite_error=>sqlite_busy
+            iv_message = 'database is locked' ).
+    ENDIF.
+    mv_lock_level = zif_sqlite_file=>c_lock_exclusive.
+
     ls_header = mv_header.
     ls_header-change_counter = next_change_counter( ).
     ls_header-database_size = mv_page_count.
@@ -646,6 +663,67 @@ CLASS zcl_sqlite_pager IMPLEMENTATION.
 * the cached page 1 has the old header bytes
     DELETE mt_cache WHERE number = 1.
     release_write_lock( ).
+  ENDMETHOD.
+
+  METHOD refresh.
+    DATA ls_header TYPE zcl_sqlite_header=>ty_header.
+    DATA ls_read TYPE zif_sqlite_file=>ty_read_result.
+    DATA lv_page_count TYPE i.
+    DATA lv_page_size TYPE i.
+    DATA lv_size TYPE i.
+
+* local writes are protected by the write lock, so an external commit cannot
+* happen while they are pending
+    IF mv_snapshot_valid = abap_true
+        OR lines( mt_dirty ) > 0
+        OR mv_header_dirty = abap_true.
+      RETURN.
+    ENDIF.
+
+    lv_size = mo_file->size( ).
+    IF lv_size < zcl_sqlite_header=>c_header_size.
+      fail( iv_code    = zcx_sqlite_error=>sqlite_notadb
+            iv_message = 'SQLite file is shorter than its header' ).
+    ENDIF.
+
+    TRY.
+        ls_read = mo_file->read(
+          iv_offset = 0
+          iv_amount = zcl_sqlite_header=>c_header_size ).
+      CATCH cx_sy_range_out_of_bounds.
+        fail( iv_code    = zcx_sqlite_error=>sqlite_notadb
+              iv_message = 'SQLite file is shorter than its header' ).
+    ENDTRY.
+    IF ls_read-short = abap_true.
+      fail( iv_code    = zcx_sqlite_error=>sqlite_notadb
+            iv_message = 'SQLite file is shorter than its header' ).
+    ENDIF.
+
+    ls_header = zcl_sqlite_header=>parse( ls_read-data ).
+    IF ls_header-change_counter = mv_header-change_counter
+        AND lv_size = mv_page_size * mv_page_count.
+      RETURN.
+    ENDIF.
+
+    lv_page_size = ls_header-page_size.
+    IF lv_size MOD lv_page_size <> 0.
+      fail( iv_code    = zcx_sqlite_error=>sqlite_corrupt
+            iv_message = 'SQLite file size is not a multiple of the page size' ).
+    ENDIF.
+    lv_page_count = lv_size DIV lv_page_size.
+    IF lv_page_count < 1.
+      fail( iv_code    = zcx_sqlite_error=>sqlite_notadb
+            iv_message = 'SQLite file has no pages' ).
+    ENDIF.
+
+    mv_header = ls_header.
+    mv_page_size = lv_page_size.
+    mv_page_count = lv_page_count.
+    CLEAR mt_cache.
+    CLEAR mt_statement_dirty.
+    CLEAR mv_statement_valid.
+    mv_tick = 0.
+    rv_changed = abap_true.
   ENDMETHOD.
 
   METHOD rollback.
@@ -771,7 +849,10 @@ CLASS zcl_sqlite_pager IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    mo_file->lock( zif_sqlite_file=>c_lock_reserved ).
+    IF mo_file->lock( zif_sqlite_file=>c_lock_reserved ) = abap_false.
+      fail( iv_code    = zcx_sqlite_error=>sqlite_busy
+            iv_message = 'database is locked' ).
+    ENDIF.
     mv_lock_level = zif_sqlite_file=>c_lock_reserved.
   ENDMETHOD.
 
