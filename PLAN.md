@@ -634,7 +634,7 @@ The order in this phase is flexible. Each milestone adds its cases to the differ
 | ✅ M7.13 Pragmas | `table_info`, `index_list`, `index_info`, `page_size` (on create), `user_version`, `application_id`, `freelist_count`, `page_count` |
 | ✅ M7.14 EXPLAIN QUERY PLAN | Textual plan output based on the M4.10 plan dump |
 | ✅ M7.15 Foreign keys (optional) | `PRAGMA foreign_keys`, `ON DELETE/UPDATE` actions |
-| M7.16 sqllogictest | Run a selected subset of SQLite's own `sqllogictest` |
+| ✅ M7.16 sqllogictest | Run a selected subset of SQLite's own `sqllogictest` |
 
 **Phase done when:** ≥ 1000 differential queries/statements match sql.js, and the selected
 `sqllogictest` subset passes.

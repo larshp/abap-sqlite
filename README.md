@@ -142,15 +142,18 @@ npm install
 npm test
 ```
 
-`npm test` runs both layers:
+`npm test` runs all test layers:
 
 | Command | What it does |
 |---------|--------------|
 | `npm run lint` | abaplint with the rule set in `abaplint.jsonc`, using open-abap syntax |
 | `npm run unit` | transpiles `src/` and `test/abap/` to JavaScript in `output/` and runs the ABAP Unit tests on Node |
+| `npm run sqllogictest` | runs the selected SQLite sqllogictest subset against the transpiled engine |
+| `npm run verify` | runs compatibility scenarios through the transpiled engine and verifies the exported databases with sql.js |
 
-Both layers can also be run on their own. `npm run unit` empties `output/` first, so run it
+The layers can also be run on their own. `npm run unit` empties `output/` first, so run it
 again after every ABAP change; the result is only as fresh as the last transpile.
+`npm run sqllogictest` and `npm run verify` read that transpiled output.
 
 The first `npm run unit` additionally clones open-abap-core and therefore takes longer than
 later runs.
