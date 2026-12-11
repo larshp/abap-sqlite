@@ -69,7 +69,7 @@ CLASS zcl_sqlite_ast_pragma IMPLEMENTATION.
     ENDIF.
 
     CASE lv_name.
-      WHEN 'PAGE_SIZE' OR 'USER_VERSION' OR 'APPLICATION_ID'.
+      WHEN 'PAGE_SIZE' OR 'USER_VERSION' OR 'APPLICATION_ID' OR 'FOREIGN_KEYS'.
         rv_rows = boolc( mv_value IS INITIAL ).
       WHEN OTHERS.
         rv_rows = abap_true.

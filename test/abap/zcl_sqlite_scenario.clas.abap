@@ -16,6 +16,7 @@ CLASS zcl_sqlite_scenario DEFINITION
     CONSTANTS c_drop_database TYPE string VALUE 'compat/drop.db'.
     CONSTANTS c_empty_database TYPE string VALUE 'compat/empty.db'.
     CONSTANTS c_freelist_database TYPE string VALUE 'compat/freelist.db'.
+    CONSTANTS c_foreign_keys_database TYPE string VALUE 'compat/foreign-keys.db'.
     CONSTANTS c_index_database TYPE string VALUE 'compat/index.db'.
     CONSTANTS c_insert_database TYPE string VALUE 'compat/insert.db'.
     CONSTANTS c_insert_statements_database TYPE string VALUE 'compat/insert-statements.db'.
@@ -63,6 +64,10 @@ CLASS zcl_sqlite_scenario DEFINITION
       RAISING   zcx_sqlite_error.
 
     CLASS-METHODS freelist_cycle
+      RETURNING VALUE(rv_name) TYPE string
+      RAISING   zcx_sqlite_error.
+
+    CLASS-METHODS foreign_keys
       RETURNING VALUE(rv_name) TYPE string
       RAISING   zcx_sqlite_error.
 
@@ -222,6 +227,72 @@ CLASS zcl_sqlite_scenario IMPLEMENTATION.
     lo_database->close( ).
 
     rv_name = c_pragmas_database.
+  ENDMETHOD.
+
+  METHOD foreign_keys.
+    DATA lo_vfs      TYPE REF TO zif_sqlite_vfs.
+    DATA lo_database TYPE REF TO zcl_sqlite_database.
+
+    lo_vfs = NEW zcl_sqlite_vfs_table( ).
+    lo_vfs->delete( c_foreign_keys_database ).
+
+    lo_database = zcl_sqlite_database=>open( c_foreign_keys_database ).
+    lo_database->execute( 'PRAGMA foreign_keys = ON' ).
+    lo_database->execute( 'CREATE TABLE parent (id INTEGER PRIMARY KEY, code TEXT UNIQUE)' ).
+    lo_database->execute(
+      'CREATE TABLE cascade_child (id INTEGER PRIMARY KEY, pid INTEGER' &&
+      ' REFERENCES parent(id) ON DELETE CASCADE ON UPDATE CASCADE)' ).
+    lo_database->execute(
+      'CREATE TABLE null_child (id INTEGER PRIMARY KEY, code TEXT' &&
+      ' REFERENCES parent(code) ON DELETE SET NULL ON UPDATE CASCADE)' ).
+    lo_database->execute( 'INSERT INTO parent VALUES (1, ''a''), (2, ''b''), (3, ''c'')' ).
+    lo_database->execute( 'INSERT INTO cascade_child VALUES (1, 1), (2, 2)' ).
+    lo_database->execute( 'INSERT INTO null_child VALUES (1, ''a''), (2, ''b'')' ).
+    expect_constraint_error(
+      io_database = lo_database
+      iv_sql      = 'INSERT INTO cascade_child VALUES (3, 99)' ).
+    expect_constraint_error(
+      io_database = lo_database
+      iv_sql      = 'INSERT INTO null_child VALUES (3, ''zz'')' ).
+    lo_database->execute( 'UPDATE parent SET id = 10, code = ''aa'' WHERE id = 1' ).
+    lo_database->execute( 'DELETE FROM parent WHERE id = 2' ).
+
+    lo_database->execute( 'CREATE TABLE default_parent (id INTEGER PRIMARY KEY)' ).
+    lo_database->execute(
+      'CREATE TABLE default_child (id INTEGER PRIMARY KEY, pid INTEGER DEFAULT 1' &&
+      ' REFERENCES default_parent(id) ON DELETE SET DEFAULT ON UPDATE SET DEFAULT)' ).
+    lo_database->execute( 'INSERT INTO default_parent VALUES (1), (2)' ).
+    lo_database->execute( 'INSERT INTO default_child VALUES (1, 1), (2, 2)' ).
+    lo_database->execute( 'UPDATE default_parent SET id = 3 WHERE id = 2' ).
+    lo_database->execute( 'DELETE FROM default_parent WHERE id = 3' ).
+
+    lo_database->execute( 'CREATE TABLE composite_parent (a INTEGER, b INTEGER, PRIMARY KEY (a, b))' ).
+    lo_database->execute(
+      'CREATE TABLE composite_child (id INTEGER PRIMARY KEY, a INTEGER, b INTEGER,' &&
+      ' FOREIGN KEY (a, b) REFERENCES composite_parent(a, b) ON DELETE CASCADE)' ).
+    lo_database->execute( 'INSERT INTO composite_parent VALUES (1, 2), (3, 4)' ).
+    lo_database->execute( 'INSERT INTO composite_child VALUES (1, 1, 2), (2, 3, 4), (3, 3, NULL)' ).
+    lo_database->execute( 'DELETE FROM composite_parent WHERE a = 1' ).
+
+    lo_database->execute(
+      'CREATE TABLE self_ref (id INTEGER PRIMARY KEY, pid INTEGER' &&
+      ' REFERENCES self_ref(id))' ).
+    lo_database->execute( 'INSERT INTO self_ref VALUES (2, 1), (1, 1)' ).
+    expect_constraint_error(
+      io_database = lo_database
+      iv_sql      = 'INSERT INTO self_ref VALUES (3, 99)' ).
+
+    lo_database->execute( 'CREATE TABLE no_key (id INTEGER, code TEXT)' ).
+    lo_database->execute(
+      'CREATE TABLE bad_ref (id INTEGER PRIMARY KEY, pid INTEGER' &&
+      ' REFERENCES no_key(id))' ).
+    expect_constraint_error(
+      io_database = lo_database
+      iv_sql      = 'INSERT INTO bad_ref VALUES (1, 1)' ).
+
+    lo_database->close( ).
+
+    rv_name = c_foreign_keys_database.
   ENDMETHOD.
 
   METHOD column_constraints.

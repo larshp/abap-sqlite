@@ -35,6 +35,7 @@ CLASS ltcl_database DEFINITION FINAL FOR TESTING
     METHODS alter_table FOR TESTING RAISING zcx_sqlite_error.
     METHODS pragmas FOR TESTING RAISING zcx_sqlite_error.
     METHODS pragma_page_size FOR TESTING RAISING zcx_sqlite_error.
+    METHODS foreign_keys FOR TESTING RAISING zcx_sqlite_error.
 
     TYPES: BEGIN OF ty_abap_row,
              id      TYPE i,
@@ -4767,6 +4768,201 @@ CLASS ltcl_database IMPLEMENTATION.
       act = lo_value->as_text( )
       exp = 'one'
       msg = 'rows survive page_size change' ).
+
+    lo_database->close( ).
+    lo_vfs->zif_sqlite_vfs~delete( lv_name ).
+  ENDMETHOD.
+
+  METHOD foreign_keys.
+    DATA lo_vfs      TYPE REF TO zcl_sqlite_vfs_table.
+    DATA lo_database TYPE REF TO zcl_sqlite_database.
+    DATA rs_result   TYPE zcl_sqlite_database=>ty_result.
+    DATA ls_row      TYPE zcl_sqlite_record=>ty_values.
+    DATA lo_value    TYPE REF TO zcl_sqlite_value.
+    DATA lo_error    TYPE REF TO zcx_sqlite_error.
+    DATA lv_name     TYPE string.
+
+    lv_name = 'test/m7_15_foreign_keys.db'.
+    lo_vfs = NEW zcl_sqlite_vfs_table( ).
+    lo_vfs->zif_sqlite_vfs~delete( lv_name ).
+
+    lo_database = zcl_sqlite_database=>open( lv_name ).
+
+    rs_result = lo_database->query( 'PRAGMA foreign_keys' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 0
+      msg = 'foreign_keys is off by default' ).
+
+    lo_database->execute( 'PRAGMA foreign_keys = ON' ).
+    rs_result = lo_database->query( 'PRAGMA foreign_keys' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 1
+      msg = 'foreign_keys setter' ).
+
+    lo_database->execute( 'CREATE TABLE parent (id INTEGER PRIMARY KEY, code TEXT UNIQUE)' ).
+    lo_database->execute(
+      'CREATE TABLE cascade_child (id INTEGER PRIMARY KEY, pid INTEGER' &&
+      ' REFERENCES parent(id) ON DELETE CASCADE ON UPDATE CASCADE)' ).
+    lo_database->execute(
+      'CREATE TABLE null_child (id INTEGER PRIMARY KEY, code TEXT' &&
+      ' REFERENCES parent(code) ON DELETE SET NULL ON UPDATE CASCADE)' ).
+    lo_database->execute( 'INSERT INTO parent VALUES (1, ''a''), (2, ''b'')' ).
+    lo_database->execute( 'INSERT INTO cascade_child VALUES (1, 1), (2, 2)' ).
+    lo_database->execute( 'INSERT INTO null_child VALUES (1, ''a''), (2, ''b'')' ).
+
+    TRY.
+        lo_database->execute( 'INSERT INTO cascade_child VALUES (3, 99)' ).
+        cl_abap_unit_assert=>fail( 'expected foreign key failure' ).
+      CATCH zcx_sqlite_error INTO lo_error.
+        cl_abap_unit_assert=>assert_equals(
+          act = lo_error->code
+          exp = zcx_sqlite_error=>sqlite_constraint
+          msg = 'foreign key error code' ).
+        cl_abap_unit_assert=>assert_equals(
+          act = lo_error->message
+          exp = 'FOREIGN KEY constraint failed'
+          msg = 'foreign key error message' ).
+    ENDTRY.
+
+    lo_database->execute( 'CREATE TABLE no_key (id INTEGER, code TEXT)' ).
+    lo_database->execute(
+      'CREATE TABLE bad_ref (id INTEGER PRIMARY KEY, pid INTEGER' &&
+      ' REFERENCES no_key(id))' ).
+    TRY.
+        lo_database->execute( 'INSERT INTO bad_ref VALUES (1, 1)' ).
+        cl_abap_unit_assert=>fail( 'expected foreign key mismatch' ).
+      CATCH zcx_sqlite_error INTO lo_error.
+        cl_abap_unit_assert=>assert_equals(
+          act = lo_error->message
+          exp = 'foreign key mismatch - "bad_ref" referencing "no_key"'
+          msg = 'foreign key mismatch message' ).
+    ENDTRY.
+
+    lo_database->execute(
+      'CREATE TABLE no_action_child (id INTEGER PRIMARY KEY, pid INTEGER' &&
+      ' REFERENCES parent(id))' ).
+    lo_database->execute( 'INSERT INTO no_action_child VALUES (1, 1)' ).
+    TRY.
+        lo_database->execute( 'DELETE FROM parent WHERE id = 1' ).
+        cl_abap_unit_assert=>fail( 'expected NO ACTION delete failure' ).
+      CATCH zcx_sqlite_error INTO lo_error.
+        cl_abap_unit_assert=>assert_equals(
+          act = lo_error->message
+          exp = 'FOREIGN KEY constraint failed'
+          msg = 'NO ACTION delete' ).
+    ENDTRY.
+    TRY.
+        lo_database->execute( 'UPDATE parent SET id = 11 WHERE id = 1' ).
+        cl_abap_unit_assert=>fail( 'expected NO ACTION update failure' ).
+      CATCH zcx_sqlite_error INTO lo_error.
+        cl_abap_unit_assert=>assert_equals(
+          act = lo_error->message
+          exp = 'FOREIGN KEY constraint failed'
+          msg = 'NO ACTION update' ).
+    ENDTRY.
+    lo_database->execute( 'DELETE FROM no_action_child' ).
+
+    lo_database->execute( 'UPDATE parent SET id = 10, code = ''aa'' WHERE id = 1' ).
+    rs_result = lo_database->query( 'SELECT pid FROM cascade_child WHERE id = 1' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 10
+      msg = 'ON UPDATE CASCADE' ).
+    rs_result = lo_database->query( 'SELECT code FROM null_child WHERE id = 1' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_text( )
+      exp = 'aa'
+      msg = 'ON UPDATE CASCADE text key' ).
+
+    lo_database->execute( 'DELETE FROM parent WHERE id = 2' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = count_rows(
+        io_database = lo_database
+        iv_sql      = 'SELECT id FROM cascade_child' )
+      exp = 1
+      msg = 'ON DELETE CASCADE' ).
+    rs_result = lo_database->query( 'SELECT code FROM null_child WHERE id = 2' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->is_null( )
+      exp = abap_true
+      msg = 'ON DELETE SET NULL' ).
+
+    lo_database->execute( 'CREATE TABLE default_parent (id INTEGER PRIMARY KEY)' ).
+    lo_database->execute(
+      'CREATE TABLE default_child (id INTEGER PRIMARY KEY, pid INTEGER DEFAULT 1' &&
+      ' REFERENCES default_parent(id) ON DELETE SET DEFAULT ON UPDATE SET DEFAULT)' ).
+    lo_database->execute( 'INSERT INTO default_parent VALUES (1), (2)' ).
+    lo_database->execute( 'INSERT INTO default_child VALUES (1, 1), (2, 2)' ).
+    lo_database->execute( 'UPDATE default_parent SET id = 3 WHERE id = 2' ).
+    rs_result = lo_database->query( 'SELECT pid FROM default_child WHERE id = 2' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 1
+      msg = 'ON UPDATE SET DEFAULT' ).
+    lo_database->execute( 'DELETE FROM default_parent WHERE id = 3' ).
+    rs_result = lo_database->query( 'SELECT pid FROM default_child WHERE id = 2' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 1
+      msg = 'ON DELETE SET DEFAULT' ).
+
+    lo_database->execute( 'CREATE TABLE wr_parent (id INTEGER PRIMARY KEY, code TEXT) WITHOUT ROWID' ).
+    lo_database->execute(
+      'CREATE TABLE wr_child (id INTEGER PRIMARY KEY, pid INTEGER' &&
+      ' REFERENCES wr_parent(id) ON DELETE CASCADE ON UPDATE CASCADE) WITHOUT ROWID' ).
+    lo_database->execute( 'INSERT INTO wr_parent VALUES (1, ''a''), (2, ''b'')' ).
+    lo_database->execute( 'INSERT INTO wr_child VALUES (1, 1), (2, 2)' ).
+    lo_database->execute( 'UPDATE wr_parent SET id = 10 WHERE id = 1' ).
+    rs_result = lo_database->query( 'SELECT pid FROM wr_child WHERE id = 1' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 10
+      msg = 'WITHOUT ROWID ON UPDATE CASCADE' ).
+    lo_database->execute( 'DELETE FROM wr_parent WHERE id = 10' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = count_rows(
+        io_database = lo_database
+        iv_sql      = 'SELECT id FROM wr_child' )
+      exp = 1
+      msg = 'WITHOUT ROWID ON DELETE CASCADE' ).
+
+    lo_database->execute( 'BEGIN' ).
+    lo_database->execute( 'PRAGMA foreign_keys = OFF' ).
+    rs_result = lo_database->query( 'PRAGMA foreign_keys' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 1
+      msg = 'foreign_keys cannot change in a transaction' ).
+    lo_database->execute( 'COMMIT' ).
+
+    lo_database->execute( 'PRAGMA foreign_keys = OFF' ).
+    lo_database->execute( 'INSERT INTO cascade_child VALUES (3, 99)' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = count_rows(
+        io_database = lo_database
+        iv_sql      = 'SELECT id FROM cascade_child' )
+      exp = 2
+      msg = 'foreign_keys off skips enforcement' ).
 
     lo_database->close( ).
     lo_vfs->zif_sqlite_vfs~delete( lv_name ).

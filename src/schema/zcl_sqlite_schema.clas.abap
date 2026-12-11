@@ -63,6 +63,20 @@ CLASS zcl_sqlite_schema DEFINITION
       ty_indexes TYPE STANDARD TABLE OF ty_index WITH DEFAULT KEY.
 
     TYPES:
+      BEGIN OF ty_foreign_key,
+        seq          TYPE i,
+        table_name   TYPE string,
+        from_columns TYPE zcl_sqlite_ast_node=>ty_names,
+        to_columns   TYPE zcl_sqlite_ast_node=>ty_names,
+        on_delete    TYPE string,
+        on_update    TYPE string,
+        match_name   TYPE string,
+        deferrable   TYPE string,
+        initially    TYPE string,
+      END OF ty_foreign_key,
+      ty_foreign_keys TYPE STANDARD TABLE OF ty_foreign_key WITH DEFAULT KEY.
+
+    TYPES:
       BEGIN OF ty_table,
         name           TYPE string,
         rootpage       TYPE int8,
@@ -72,6 +86,7 @@ CLASS zcl_sqlite_schema DEFINITION
         pk_columns     TYPE zcl_sqlite_ast_node=>ty_names,
         columns        TYPE ty_columns,
         checks         TYPE ty_checks,
+        foreign_keys   TYPE ty_foreign_keys,
         indexes        TYPE ty_indexes,
 * WITHOUT ROWID primary keys have an implicit index that is not in sqlite_schema
         implicit_index TYPE string,
@@ -169,6 +184,16 @@ CLASS zcl_sqlite_schema DEFINITION
       IMPORTING io_statement     TYPE REF TO zcl_sqlite_ast_create_table
       RETURNING VALUE(rt_checks) TYPE ty_checks
       RAISING   zcx_sqlite_error.
+
+    METHODS build_foreign_keys
+      IMPORTING io_statement           TYPE REF TO zcl_sqlite_ast_create_table
+      RETURNING VALUE(rt_foreign_keys) TYPE ty_foreign_keys
+      RAISING   zcx_sqlite_error.
+
+    METHODS append_foreign_key
+      IMPORTING io_constraint   TYPE REF TO zcl_sqlite_ast_constraint
+                iv_column_name  TYPE string OPTIONAL
+      CHANGING  ct_foreign_keys TYPE ty_foreign_keys.
 
     METHODS append_check
       IMPORTING io_constraint TYPE REF TO zcl_sqlite_ast_constraint
@@ -444,6 +469,7 @@ CLASS zcl_sqlite_schema IMPLEMENTATION.
     ls_table-strict = io_statement->is_strict( ).
     ls_table-columns = build_columns( io_statement ).
     ls_table-checks = build_table_checks( io_statement ).
+    ls_table-foreign_keys = build_foreign_keys( io_statement ).
 
     ls_pk = find_primary_key( io_statement ).
     ls_table-pk_columns = ls_pk-names.
@@ -532,6 +558,70 @@ CLASS zcl_sqlite_schema IMPLEMENTATION.
           CHANGING  ct_checks     = rt_checks ).
       ENDIF.
     ENDLOOP.
+  ENDMETHOD.
+
+  METHOD build_foreign_keys.
+    DATA lt_columns TYPE zcl_sqlite_ast_create_table=>ty_columns.
+    DATA lt_column_constraints TYPE zcl_sqlite_ast_column_def=>ty_constraints.
+    DATA lt_constraints TYPE zcl_sqlite_ast_create_table=>ty_constraints.
+    DATA lo_column TYPE REF TO zcl_sqlite_ast_column_def.
+    DATA lo_constraint TYPE REF TO zcl_sqlite_ast_constraint.
+
+    lt_columns = io_statement->get_columns( ).
+    LOOP AT lt_columns INTO lo_column.
+      lt_column_constraints = lo_column->get_constraints( ).
+      LOOP AT lt_column_constraints INTO lo_constraint.
+        IF lo_constraint->get_kind( ) = 'REFERENCES'.
+          append_foreign_key(
+            EXPORTING io_constraint   = lo_constraint
+                      iv_column_name  = lo_column->get_name( )
+            CHANGING  ct_foreign_keys = rt_foreign_keys ).
+        ENDIF.
+      ENDLOOP.
+    ENDLOOP.
+
+    lt_constraints = io_statement->get_constraints( ).
+    LOOP AT lt_constraints INTO lo_constraint.
+      IF lo_constraint->get_kind( ) = 'FOREIGN KEY'.
+        append_foreign_key(
+          EXPORTING io_constraint   = lo_constraint
+          CHANGING  ct_foreign_keys = rt_foreign_keys ).
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD append_foreign_key.
+    DATA ls_reference TYPE zcl_sqlite_ast_constraint=>ty_reference.
+    DATA ls_foreign_key TYPE ty_foreign_key.
+
+    ls_reference = io_constraint->get_reference( ).
+    IF ls_reference-table_name IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    ls_foreign_key-seq = lines( ct_foreign_keys ).
+    ls_foreign_key-table_name = ls_reference-table_name.
+    ls_foreign_key-from_columns = io_constraint->get_columns( ).
+    IF lines( ls_foreign_key-from_columns ) = 0
+        AND iv_column_name IS NOT INITIAL.
+      APPEND iv_column_name TO ls_foreign_key-from_columns.
+    ENDIF.
+    ls_foreign_key-to_columns = ls_reference-columns.
+    ls_foreign_key-on_delete = to_upper( ls_reference-on_delete ).
+    IF ls_foreign_key-on_delete IS INITIAL.
+      ls_foreign_key-on_delete = 'NO ACTION'.
+    ENDIF.
+    ls_foreign_key-on_update = to_upper( ls_reference-on_update ).
+    IF ls_foreign_key-on_update IS INITIAL.
+      ls_foreign_key-on_update = 'NO ACTION'.
+    ENDIF.
+    ls_foreign_key-match_name = to_upper( ls_reference-match_name ).
+    IF ls_foreign_key-match_name IS INITIAL.
+      ls_foreign_key-match_name = 'NONE'.
+    ENDIF.
+    ls_foreign_key-deferrable = to_upper( ls_reference-deferrable ).
+    ls_foreign_key-initially = to_upper( ls_reference-initially ).
+    APPEND ls_foreign_key TO ct_foreign_keys.
   ENDMETHOD.
 
   METHOD append_check.

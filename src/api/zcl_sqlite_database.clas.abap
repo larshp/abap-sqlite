@@ -129,6 +129,12 @@ CLASS zcl_sqlite_database DEFINITION
            END OF ty_memory_row,
            ty_memory_rows TYPE STANDARD TABLE OF ty_memory_row WITH DEFAULT KEY.
 
+    TYPES: BEGIN OF ty_foreign_key_check,
+             table_name TYPE string,
+             payload    TYPE xstring,
+           END OF ty_foreign_key_check,
+           ty_foreign_key_checks TYPE STANDARD TABLE OF ty_foreign_key_check WITH DEFAULT KEY.
+
     TYPES: BEGIN OF ty_conflict,
              rowid           TYPE int8,
              is_rowid        TYPE abap_bool,
@@ -188,6 +194,8 @@ CLASS zcl_sqlite_database DEFINITION
     DATA mv_changes           TYPE i.
     DATA mv_in_transaction    TYPE abap_bool.
     DATA mv_auto_commit_work  TYPE abap_bool.
+    DATA mv_foreign_keys      TYPE abap_bool.
+    DATA mt_foreign_key_checks TYPE ty_foreign_key_checks.
 
     CLASS-METHODS empty_page
       RETURNING VALUE(rv_page) TYPE xstring
@@ -391,6 +399,11 @@ CLASS zcl_sqlite_database DEFINITION
     METHODS pragma_integer
       IMPORTING iv_value        TYPE string
       RETURNING VALUE(rv_value) TYPE int8
+      RAISING   zcx_sqlite_error.
+
+    METHODS foreign_keys_value
+      IMPORTING iv_value          TYPE string
+      RETURNING VALUE(rv_enabled) TYPE abap_bool
       RAISING   zcx_sqlite_error.
 
     METHODS pragma_sign32
@@ -728,6 +741,143 @@ CLASS zcl_sqlite_database DEFINITION
                 it_old_values  TYPE zcl_sqlite_record=>ty_values
                 iv_rowid       TYPE int8
       RETURNING VALUE(rs_row)  TYPE ty_update_row
+      RAISING   zcx_sqlite_error.
+
+    METHODS check_foreign_key_child
+      IMPORTING is_table  TYPE zcl_sqlite_schema=>ty_table
+                it_values TYPE zcl_sqlite_record=>ty_values
+                iv_rowid  TYPE int8
+      RAISING   zcx_sqlite_error.
+
+    METHODS queue_foreign_key_check
+      IMPORTING is_table  TYPE zcl_sqlite_schema=>ty_table
+                it_values TYPE zcl_sqlite_record=>ty_values
+      RAISING   zcx_sqlite_error.
+
+    METHODS clear_foreign_key_checks.
+
+    METHODS check_pending_foreign_keys
+      RAISING zcx_sqlite_error.
+
+    METHODS has_foreign_key_assignment
+      IMPORTING is_table         TYPE zcl_sqlite_schema=>ty_table
+                it_assignments   TYPE zcl_sqlite_ast_update=>ty_assignments
+      RETURNING VALUE(rv_result) TYPE abap_bool
+      RAISING   zcx_sqlite_error.
+
+    METHODS apply_delete_foreign_keys
+      IMPORTING is_table TYPE zcl_sqlite_schema=>ty_table
+                it_rows  TYPE ty_memory_rows
+                iv_depth TYPE i DEFAULT 0
+      RAISING   zcx_sqlite_error.
+
+    METHODS apply_update_foreign_keys
+      IMPORTING is_table    TYPE zcl_sqlite_schema=>ty_table
+                it_old_rows TYPE ty_memory_rows
+                it_new_rows TYPE ty_memory_rows
+                iv_depth    TYPE i DEFAULT 0
+      RAISING   zcx_sqlite_error.
+
+    METHODS foreign_key_parent
+      IMPORTING is_child          TYPE zcl_sqlite_schema=>ty_table
+                is_foreign_key    TYPE zcl_sqlite_schema=>ty_foreign_key
+      EXPORTING es_parent         TYPE zcl_sqlite_schema=>ty_table
+                et_parent_columns TYPE zcl_sqlite_ast_node=>ty_names
+      RAISING   zcx_sqlite_error.
+
+    METHODS foreign_key_columns_unique
+      IMPORTING is_parent        TYPE zcl_sqlite_schema=>ty_table
+                it_columns       TYPE zcl_sqlite_ast_node=>ty_names
+      RETURNING VALUE(rv_unique) TYPE abap_bool.
+
+    METHODS foreign_key_name_in_list
+      IMPORTING it_names        TYPE zcl_sqlite_ast_node=>ty_names
+                iv_name         TYPE string
+      RETURNING VALUE(rv_found) TYPE abap_bool.
+
+    METHODS foreign_key_index_has_column
+      IMPORTING is_index        TYPE zcl_sqlite_schema=>ty_index
+                iv_name         TYPE string
+      RETURNING VALUE(rv_found) TYPE abap_bool.
+
+    METHODS foreign_key_value
+      IMPORTING is_table        TYPE zcl_sqlite_schema=>ty_table
+                iv_name         TYPE string
+                it_values       TYPE zcl_sqlite_record=>ty_values
+                iv_rowid        TYPE int8
+      RETURNING VALUE(ro_value) TYPE REF TO zcl_sqlite_value.
+
+    METHODS foreign_key_values
+      IMPORTING is_table         TYPE zcl_sqlite_schema=>ty_table
+                it_columns       TYPE zcl_sqlite_ast_node=>ty_names
+                it_values        TYPE zcl_sqlite_record=>ty_values
+                iv_rowid         TYPE int8
+      RETURNING VALUE(rt_values) TYPE zcl_sqlite_record=>ty_values.
+
+    METHODS foreign_key_child_row_matches
+      IMPORTING is_parent         TYPE zcl_sqlite_schema=>ty_table
+                is_child          TYPE zcl_sqlite_schema=>ty_table
+                is_foreign_key    TYPE zcl_sqlite_schema=>ty_foreign_key
+                it_parent_columns TYPE zcl_sqlite_ast_node=>ty_names
+                it_parent_values  TYPE zcl_sqlite_record=>ty_values
+                is_row            TYPE ty_memory_row
+      RETURNING VALUE(rv_matches) TYPE abap_bool
+      RAISING   zcx_sqlite_error.
+
+    METHODS foreign_key_column
+      IMPORTING is_table         TYPE zcl_sqlite_schema=>ty_table
+                iv_name          TYPE string
+      RETURNING VALUE(rs_column) TYPE zcl_sqlite_schema=>ty_column.
+
+    METHODS foreign_key_keys_equal
+      IMPORTING is_parent       TYPE zcl_sqlite_schema=>ty_table
+                it_columns      TYPE zcl_sqlite_ast_node=>ty_names
+                it_old_values   TYPE zcl_sqlite_record=>ty_values
+                iv_old_rowid    TYPE int8
+                it_new_values   TYPE zcl_sqlite_record=>ty_values
+                iv_new_rowid    TYPE int8
+      RETURNING VALUE(rv_equal) TYPE abap_bool
+      RAISING   zcx_sqlite_error.
+
+    METHODS apply_foreign_key_child_action
+      IMPORTING is_parent            TYPE zcl_sqlite_schema=>ty_table
+                is_child             TYPE zcl_sqlite_schema=>ty_table
+                is_foreign_key       TYPE zcl_sqlite_schema=>ty_foreign_key
+                it_parent_columns    TYPE zcl_sqlite_ast_node=>ty_names
+                it_parent_values     TYPE zcl_sqlite_record=>ty_values
+                iv_parent_rowid      TYPE int8
+                it_new_parent_values TYPE zcl_sqlite_record=>ty_values
+                iv_new_parent_rowid  TYPE int8
+                iv_action            TYPE string
+                iv_delete            TYPE abap_bool DEFAULT abap_false
+                iv_depth             TYPE i
+      RAISING   zcx_sqlite_error.
+
+    METHODS update_foreign_key_rows
+      IMPORTING is_parent            TYPE zcl_sqlite_schema=>ty_table
+                is_child             TYPE zcl_sqlite_schema=>ty_table
+                is_foreign_key       TYPE zcl_sqlite_schema=>ty_foreign_key
+                it_parent_columns    TYPE zcl_sqlite_ast_node=>ty_names
+                it_parent_values     TYPE zcl_sqlite_record=>ty_values
+                iv_parent_rowid      TYPE int8
+                it_new_parent_values TYPE zcl_sqlite_record=>ty_values
+                iv_new_parent_rowid  TYPE int8
+                iv_action            TYPE string
+                iv_depth             TYPE i
+      RAISING   zcx_sqlite_error.
+
+    METHODS delete_foreign_key_rows
+      IMPORTING is_child TYPE zcl_sqlite_schema=>ty_table
+                it_rows  TYPE ty_memory_rows
+                iv_depth TYPE i
+      RAISING   zcx_sqlite_error.
+
+    METHODS foreign_key_error
+      RAISING   zcx_sqlite_error.
+
+    METHODS foreign_key_mismatch
+      IMPORTING is_child  TYPE zcl_sqlite_schema=>ty_table
+                is_parent TYPE zcl_sqlite_schema=>ty_table
       RAISING   zcx_sqlite_error.
 
     METHODS rowid_select_name
@@ -2973,6 +3123,19 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
         rs_result = pragma_single(
           iv_column = 'freelist_count'
           iv_value  = CONV int8( mo_pager->freelist_count( ) ) ).
+      WHEN 'FOREIGN_KEYS'.
+        IF lv_value IS INITIAL.
+          IF mv_foreign_keys = abap_true.
+            lv_integer = 1.
+          ELSE.
+            lv_integer = 0.
+          ENDIF.
+          rs_result = pragma_single(
+            iv_column = 'foreign_keys'
+            iv_value  = lv_integer ).
+        ELSEIF mv_in_transaction = abap_false.
+          mv_foreign_keys = foreign_keys_value( lv_value ).
+        ENDIF.
       WHEN OTHERS.
 * Unknown pragmas are accepted and return no rows, like SQLite.
         CLEAR rs_result.
@@ -3269,6 +3432,22 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     IF lv_text(1) CO '+-0123456789'.
       rv_value = zcl_sqlite_expr_eval=>value_to_integer( zcl_sqlite_value=>text( lv_text ) ).
     ENDIF.
+  ENDMETHOD.
+
+  METHOD foreign_keys_value.
+    DATA lv_text TYPE string.
+    DATA lv_integer TYPE int8.
+
+    lv_text = to_upper( pragma_identifier( iv_value ) ).
+    CASE lv_text.
+      WHEN 'ON' OR 'TRUE' OR 'YES'.
+        rv_enabled = abap_true.
+      WHEN 'OFF' OR 'FALSE' OR 'NO'.
+        rv_enabled = abap_false.
+      WHEN OTHERS.
+        lv_integer = pragma_integer( iv_value ).
+        rv_enabled = boolc( lv_integer > 0 ).
+    ENDCASE.
   ENDMETHOD.
 
   METHOD pragma_sign32.
@@ -5109,6 +5288,7 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     DATA lv_have_seq TYPE abap_bool.
     DATA lv_seq_dirty TYPE abap_bool.
 
+    clear_foreign_key_checks( ).
     ls_table = mo_schema->table( io_statement->get_table( ) ).
     IF ls_table-name IS INITIAL.
       RAISE EXCEPTION TYPE zcx_sqlite_error
@@ -5247,6 +5427,9 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
       lv_have_max = ls_result-have_max.
       lv_last_rowid = ls_result-rowid.
       lv_changes = lv_changes + 1.
+      queue_foreign_key_check(
+        is_table  = ls_table
+        it_values = lt_values ).
       IF ls_table-autoincrement = abap_true
           AND ( lv_have_seq = abap_false OR ls_result-rowid > lv_seq ).
         lv_seq = ls_result-rowid.
@@ -5268,6 +5451,8 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
         iv_table = ls_table-name
         iv_seq   = lv_seq ).
     ENDIF.
+
+    check_pending_foreign_keys( ).
 
     ev_changes = lv_changes.
     ev_last_rowid = lv_last_rowid.
@@ -5292,6 +5477,7 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     DATA lv_seq_dirty TYPE abap_bool.
     DATA lv_new_seq TYPE int8.
 
+    clear_foreign_key_checks( ).
     ev_changes = 0.
     ev_last_rowid = 0.
 
@@ -5374,6 +5560,9 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
         lv_have_max = ls_result-have_max.
         lv_changes = lv_changes + 1.
         lv_last_rowid = ls_result-rowid.
+        queue_foreign_key_check(
+          is_table  = is_table
+          it_values = lt_values ).
         set_sequence(
           EXPORTING
             is_table     = is_table
@@ -5416,6 +5605,9 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
         lv_have_max = ls_result-have_max.
         lv_changes = lv_changes + 1.
         lv_last_rowid = ls_result-rowid.
+        queue_foreign_key_check(
+          is_table  = is_table
+          it_values = lt_values ).
         set_sequence(
           EXPORTING
             is_table     = is_table
@@ -5479,6 +5671,8 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
         iv_table = is_table-name
         iv_seq   = lv_seq ).
     ENDIF.
+
+    check_pending_foreign_keys( ).
 
     ev_changes = lv_changes.
     ev_last_rowid = lv_last_rowid.
@@ -5549,6 +5743,13 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     ls_memory_row-rowid = ls_pending-new_rowid.
     ls_memory_row-values = lt_new_values.
     APPEND ls_memory_row TO ct_rows.
+    IF has_foreign_key_assignment(
+         is_table       = is_table
+         it_assignments = io_upsert->get_assignments( ) ) = abap_true.
+      queue_foreign_key_check(
+        is_table  = is_table
+        it_values = lt_new_values ).
+    ENDIF.
     cv_changes = cv_changes + 1.
     cv_last_rowid = ls_pending-new_rowid.
     IF lines( it_returning_columns ) > 0.
@@ -5583,7 +5784,10 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     DATA lt_returning_columns TYPE zcl_sqlite_project=>ty_columns.
     DATA lt_values TYPE zcl_sqlite_record=>ty_values.
     DATA lv_found TYPE abap_bool.
+    DATA lt_deleted TYPE ty_memory_rows.
+    DATA ls_deleted TYPE ty_memory_row.
 
+    clear_foreign_key_checks( ).
     ls_table = mo_schema->table( io_statement->get_table( ) ).
     IF ls_table-name IS INITIAL.
       RAISE EXCEPTION TYPE zcx_sqlite_error
@@ -5636,36 +5840,41 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     lo_writer = NEW zcl_sqlite_btree_writer(
       io_pager     = mo_pager
       iv_root_page = lv_root_page ).
-    IF lines( lt_returning ) > 0.
-      lo_cursor = NEW zcl_sqlite_cursor(
-        io_pager     = mo_pager
-        iv_root_page = lv_root_page ).
-    ENDIF.
+    lo_cursor = NEW zcl_sqlite_cursor(
+      io_pager     = mo_pager
+      iv_root_page = lv_root_page ).
 
     LOOP AT rs_result-rows INTO ls_row.
       READ TABLE ls_row INTO lo_value INDEX 1.
       lv_rowid = lo_value->as_integer( ).
-      IF lines( lt_returning ) > 0.
-        lv_found = lo_cursor->seek( lv_rowid ).
-      ELSE.
-        lv_found = abap_false.
-      ENDIF.
+      lv_found = lo_cursor->seek( lv_rowid ).
       IF lv_found = abap_true.
         lt_values = lo_cursor->values( ).
-        add_returning_row(
-          EXPORTING
-            is_table   = ls_table
-            it_values  = lt_values
-            iv_rowid   = lv_rowid
-            it_columns = lt_returning_columns
-          CHANGING
-            cs_result  = es_result ).
+        ls_deleted-rowid = lv_rowid.
+        ls_deleted-values = lt_values.
+        APPEND ls_deleted TO lt_deleted.
+        IF lines( lt_returning ) > 0.
+          add_returning_row(
+            EXPORTING
+              is_table   = ls_table
+              it_values  = lt_values
+              iv_rowid   = lv_rowid
+              it_columns = lt_returning_columns
+            CHANGING
+              cs_result  = es_result ).
+        ENDIF.
       ENDIF.
       lo_writer->delete_row( lv_rowid ).
       lv_changes = lv_changes + 1.
     ENDLOOP.
 
     rebuild_table_indexes( ls_table ).
+
+    apply_delete_foreign_keys(
+      is_table = ls_table
+      it_rows  = lt_deleted ).
+
+    check_pending_foreign_keys( ).
 
     ev_changes = lv_changes.
   ENDMETHOD.
@@ -5681,7 +5890,9 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     DATA lv_table_name TYPE string.
     DATA lt_returning TYPE zcl_sqlite_ast_result_column=>ty_list.
     DATA lt_returning_columns TYPE zcl_sqlite_project=>ty_columns.
+    DATA lt_deleted TYPE ty_memory_rows.
 
+    clear_foreign_key_checks( ).
     ev_changes = 0.
     lo_where = io_statement->get_where( ).
     lv_table_name = io_statement->get_alias( ).
@@ -5718,6 +5929,7 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
 
       IF lv_matches = abap_true.
         ev_changes = ev_changes + 1.
+        APPEND ls_row TO lt_deleted.
         IF lines( lt_returning ) > 0.
           add_returning_row(
             EXPORTING
@@ -5736,6 +5948,12 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     write_table_rows(
       is_table = is_table
       it_rows  = lt_kept ).
+
+    apply_delete_foreign_keys(
+      is_table = is_table
+      it_rows  = lt_deleted ).
+
+    check_pending_foreign_keys( ).
   ENDMETHOD.
 
   METHOD execute_update.
@@ -5760,7 +5978,11 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     DATA lt_returning TYPE zcl_sqlite_ast_result_column=>ty_list.
     DATA lt_returning_columns TYPE zcl_sqlite_project=>ty_columns.
     DATA lt_new_values TYPE zcl_sqlite_record=>ty_values.
+    DATA lt_old_rows TYPE ty_memory_rows.
+    DATA lt_new_rows TYPE ty_memory_rows.
+    DATA ls_memory_row TYPE ty_memory_row.
 
+    clear_foreign_key_checks( ).
     ls_table = mo_schema->table( io_statement->get_table( ) ).
     IF ls_table-name IS INITIAL.
       RAISE EXCEPTION TYPE zcx_sqlite_error
@@ -5847,6 +6069,9 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
       ENDIF.
 
       IF lv_matches_where = abap_true.
+        ls_memory_row-rowid = lv_rowid.
+        ls_memory_row-values = lt_old_values.
+        APPEND ls_memory_row TO lt_old_rows.
         APPEND update_row(
           is_table       = ls_table
           it_assignments = lt_assignments
@@ -5880,8 +6105,18 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
           ENDIF.
           RAISE EXCEPTION lo_error.
       ENDTRY.
+      lt_new_values = zcl_sqlite_record=>decode( ls_pending-payload ).
+      ls_memory_row-rowid = ls_pending-new_rowid.
+      ls_memory_row-values = lt_new_values.
+      APPEND ls_memory_row TO lt_new_rows.
+      IF has_foreign_key_assignment(
+           is_table       = ls_table
+           it_assignments = lt_assignments ) = abap_true.
+        queue_foreign_key_check(
+          is_table  = ls_table
+          it_values = lt_new_values ).
+      ENDIF.
       IF lines( lt_returning ) > 0.
-        lt_new_values = zcl_sqlite_record=>decode( ls_pending-payload ).
         add_returning_row(
           EXPORTING
             is_table   = ls_table
@@ -5892,6 +6127,13 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
             cs_result  = es_result ).
       ENDIF.
     ENDLOOP.
+
+    apply_update_foreign_keys(
+      is_table    = ls_table
+      it_old_rows = lt_old_rows
+      it_new_rows = lt_new_rows ).
+
+    check_pending_foreign_keys( ).
 
     rebuild_table_indexes( ls_table ).
 
@@ -5917,7 +6159,10 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     DATA lt_returning TYPE zcl_sqlite_ast_result_column=>ty_list.
     DATA lt_returning_columns TYPE zcl_sqlite_project=>ty_columns.
     DATA lv_table_name TYPE string.
+    DATA lt_old_rows TYPE ty_memory_rows.
+    DATA lt_new_rows TYPE ty_memory_rows.
 
+    clear_foreign_key_checks( ).
     ev_changes = 0.
     lt_assignments = io_statement->get_assignments( ).
     lo_where = io_statement->get_where( ).
@@ -6023,6 +6268,15 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
       ls_candidate-rowid = ls_pending-new_rowid.
       ls_candidate-values = lt_new_values.
       APPEND ls_candidate TO lt_rows.
+      APPEND ls_original TO lt_old_rows.
+      APPEND ls_candidate TO lt_new_rows.
+      IF has_foreign_key_assignment(
+           is_table       = is_table
+           it_assignments = lt_assignments ) = abap_true.
+        queue_foreign_key_check(
+          is_table  = is_table
+          it_values = lt_new_values ).
+      ENDIF.
       ev_changes = ev_changes + 1.
       IF lines( lt_returning ) > 0.
         add_returning_row(
@@ -6039,6 +6293,13 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     write_table_rows(
       is_table = is_table
       it_rows  = lt_rows ).
+
+    apply_update_foreign_keys(
+      is_table    = is_table
+      it_old_rows = lt_old_rows
+      it_new_rows = lt_new_rows ).
+
+    check_pending_foreign_keys( ).
   ENDMETHOD.
 
   METHOD resolve_update_target.
@@ -6191,6 +6452,736 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     rs_row-old_rowid = iv_rowid.
     rs_row-new_rowid = lv_new_rowid.
     rs_row-payload = zcl_sqlite_record=>encode( lt_new_values ).
+  ENDMETHOD.
+
+  METHOD check_foreign_key_child.
+    DATA ls_foreign_key TYPE zcl_sqlite_schema=>ty_foreign_key.
+    DATA ls_parent TYPE zcl_sqlite_schema=>ty_table.
+    DATA lt_parent_columns TYPE zcl_sqlite_ast_node=>ty_names.
+    DATA lt_child_values TYPE zcl_sqlite_record=>ty_values.
+    DATA lt_parent_rows TYPE ty_memory_rows.
+    DATA ls_parent_row TYPE ty_memory_row.
+    DATA lt_parent_values TYPE zcl_sqlite_record=>ty_values.
+    DATA lo_value TYPE REF TO zcl_sqlite_value.
+    DATA lv_found TYPE abap_bool.
+    DATA lv_has_null TYPE abap_bool.
+
+    IF mv_foreign_keys = abap_false
+        OR lines( is_table-foreign_keys ) = 0.
+      RETURN.
+    ENDIF.
+
+    LOOP AT is_table-foreign_keys INTO ls_foreign_key.
+      CLEAR: lt_child_values, lv_has_null.
+      LOOP AT ls_foreign_key-from_columns INTO DATA(lv_child_column).
+        lo_value = foreign_key_value(
+          is_table  = is_table
+          iv_name   = lv_child_column
+          it_values = it_values
+          iv_rowid  = iv_rowid ).
+        IF lo_value->is_null( ) = abap_true.
+          lv_has_null = abap_true.
+          EXIT.
+        ENDIF.
+        APPEND lo_value TO lt_child_values.
+      ENDLOOP.
+      IF lv_has_null = abap_true
+          OR lines( lt_child_values ) = 0.
+        CONTINUE.
+      ENDIF.
+
+      foreign_key_parent(
+        EXPORTING
+          is_child          = is_table
+          is_foreign_key    = ls_foreign_key
+        IMPORTING
+          es_parent         = ls_parent
+          et_parent_columns = lt_parent_columns ).
+
+      lt_parent_rows = read_table_rows( ls_parent ).
+      lv_found = abap_false.
+      LOOP AT lt_parent_rows INTO ls_parent_row.
+        lt_parent_values = foreign_key_values(
+          is_table   = ls_parent
+          it_columns = lt_parent_columns
+          it_values  = ls_parent_row-values
+          iv_rowid   = ls_parent_row-rowid ).
+        IF foreign_key_child_row_matches(
+             is_parent         = ls_parent
+             is_child          = is_table
+             is_foreign_key    = ls_foreign_key
+             it_parent_columns = lt_parent_columns
+             it_parent_values  = lt_parent_values
+             is_row            = VALUE #(
+               rowid  = iv_rowid
+               values = it_values ) ) = abap_true.
+          lv_found = abap_true.
+          EXIT.
+        ENDIF.
+      ENDLOOP.
+
+      IF lv_found = abap_false.
+        foreign_key_error( ).
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD queue_foreign_key_check.
+    DATA ls_check TYPE ty_foreign_key_check.
+
+    IF mv_foreign_keys = abap_false
+        OR lines( is_table-foreign_keys ) = 0.
+      RETURN.
+    ENDIF.
+
+    ls_check-table_name = is_table-name.
+    ls_check-payload = zcl_sqlite_record=>encode( it_values ).
+    APPEND ls_check TO mt_foreign_key_checks.
+  ENDMETHOD.
+
+  METHOD clear_foreign_key_checks.
+    CLEAR mt_foreign_key_checks.
+  ENDMETHOD.
+
+  METHOD check_pending_foreign_keys.
+    DATA lt_checks TYPE ty_foreign_key_checks.
+    DATA ls_check TYPE ty_foreign_key_check.
+    DATA ls_table TYPE zcl_sqlite_schema=>ty_table.
+    DATA lt_rows TYPE ty_memory_rows.
+    DATA ls_row TYPE ty_memory_row.
+    DATA lv_payload TYPE xstring.
+
+    IF mv_foreign_keys = abap_false.
+      clear_foreign_key_checks( ).
+      RETURN.
+    ENDIF.
+
+    lt_checks = mt_foreign_key_checks.
+    clear_foreign_key_checks( ).
+
+    LOOP AT lt_checks INTO ls_check.
+      ls_table = mo_schema->table( ls_check-table_name ).
+      IF ls_table-name IS INITIAL
+          OR lines( ls_table-foreign_keys ) = 0.
+        CONTINUE.
+      ENDIF.
+
+      lt_rows = read_table_rows( ls_table ).
+      LOOP AT lt_rows INTO ls_row.
+        lv_payload = zcl_sqlite_record=>encode( ls_row-values ).
+        IF lv_payload = ls_check-payload.
+          check_foreign_key_child(
+            is_table  = ls_table
+            it_values = ls_row-values
+            iv_rowid  = ls_row-rowid ).
+          EXIT.
+        ENDIF.
+      ENDLOOP.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD has_foreign_key_assignment.
+    DATA lo_assignment TYPE REF TO zcl_sqlite_ast_assignment.
+    DATA ls_target TYPE ty_update_target.
+    DATA ls_column TYPE zcl_sqlite_schema=>ty_column.
+    DATA ls_foreign_key TYPE zcl_sqlite_schema=>ty_foreign_key.
+
+    IF lines( is_table-foreign_keys ) = 0.
+      RETURN.
+    ENDIF.
+
+    LOOP AT it_assignments INTO lo_assignment.
+      ls_target = resolve_update_target(
+        is_table = is_table
+        iv_name  = lo_assignment->get_column( ) ).
+      IF ls_target-column_index <= 0.
+        CONTINUE.
+      ENDIF.
+      READ TABLE is_table-columns INTO ls_column INDEX ls_target-column_index.
+      IF sy-subrc <> 0.
+        CONTINUE.
+      ENDIF.
+
+      LOOP AT is_table-foreign_keys INTO ls_foreign_key.
+        IF foreign_key_name_in_list(
+             it_names = ls_foreign_key-from_columns
+             iv_name  = ls_column-name ) = abap_true.
+          rv_result = abap_true.
+          RETURN.
+        ENDIF.
+      ENDLOOP.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD apply_delete_foreign_keys.
+    DATA lt_tables TYPE zcl_sqlite_schema=>ty_tables.
+    DATA ls_child TYPE zcl_sqlite_schema=>ty_table.
+    DATA ls_foreign_key TYPE zcl_sqlite_schema=>ty_foreign_key.
+    DATA ls_parent TYPE zcl_sqlite_schema=>ty_table.
+    DATA lt_parent_columns TYPE zcl_sqlite_ast_node=>ty_names.
+    DATA ls_parent_row TYPE ty_memory_row.
+    DATA lt_parent_values TYPE zcl_sqlite_record=>ty_values.
+
+    IF mv_foreign_keys = abap_false.
+      RETURN.
+    ENDIF.
+    IF iv_depth > 1000.
+      RAISE EXCEPTION TYPE zcx_sqlite_error
+        EXPORTING
+          iv_code    = zcx_sqlite_error=>sqlite_constraint
+          iv_message = 'too many levels of foreign key constraints'.
+    ENDIF.
+
+    lt_tables = mo_schema->tables( ).
+    LOOP AT lt_tables INTO ls_child.
+      LOOP AT ls_child-foreign_keys INTO ls_foreign_key.
+        IF to_upper( ls_foreign_key-table_name ) <> to_upper( is_table-name ).
+          CONTINUE.
+        ENDIF.
+
+        foreign_key_parent(
+          EXPORTING
+            is_child          = ls_child
+            is_foreign_key    = ls_foreign_key
+          IMPORTING
+            es_parent         = ls_parent
+            et_parent_columns = lt_parent_columns ).
+
+        LOOP AT it_rows INTO ls_parent_row.
+          lt_parent_values = foreign_key_values(
+            is_table   = is_table
+            it_columns = lt_parent_columns
+            it_values  = ls_parent_row-values
+            iv_rowid   = ls_parent_row-rowid ).
+          apply_foreign_key_child_action(
+            is_parent            = is_table
+            is_child             = ls_child
+            is_foreign_key       = ls_foreign_key
+            it_parent_columns    = lt_parent_columns
+            it_parent_values     = lt_parent_values
+            iv_parent_rowid      = ls_parent_row-rowid
+            it_new_parent_values = lt_parent_values
+            iv_new_parent_rowid  = ls_parent_row-rowid
+            iv_action            = ls_foreign_key-on_delete
+            iv_delete            = abap_true
+            iv_depth             = iv_depth + 1 ).
+        ENDLOOP.
+      ENDLOOP.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD apply_update_foreign_keys.
+    DATA lt_tables TYPE zcl_sqlite_schema=>ty_tables.
+    DATA ls_child TYPE zcl_sqlite_schema=>ty_table.
+    DATA ls_foreign_key TYPE zcl_sqlite_schema=>ty_foreign_key.
+    DATA ls_parent TYPE zcl_sqlite_schema=>ty_table.
+    DATA lt_parent_columns TYPE zcl_sqlite_ast_node=>ty_names.
+    DATA ls_old_row TYPE ty_memory_row.
+    DATA ls_new_row TYPE ty_memory_row.
+    DATA lt_old_values TYPE zcl_sqlite_record=>ty_values.
+    DATA lt_new_values TYPE zcl_sqlite_record=>ty_values.
+    DATA lv_index TYPE i.
+
+    IF mv_foreign_keys = abap_false.
+      RETURN.
+    ENDIF.
+    IF iv_depth > 1000.
+      RAISE EXCEPTION TYPE zcx_sqlite_error
+        EXPORTING
+          iv_code    = zcx_sqlite_error=>sqlite_constraint
+          iv_message = 'too many levels of foreign key constraints'.
+    ENDIF.
+
+    lt_tables = mo_schema->tables( ).
+    LOOP AT lt_tables INTO ls_child.
+      LOOP AT ls_child-foreign_keys INTO ls_foreign_key.
+        IF to_upper( ls_foreign_key-table_name ) <> to_upper( is_table-name ).
+          CONTINUE.
+        ENDIF.
+
+        foreign_key_parent(
+          EXPORTING
+            is_child          = ls_child
+            is_foreign_key    = ls_foreign_key
+          IMPORTING
+            es_parent         = ls_parent
+            et_parent_columns = lt_parent_columns ).
+
+        LOOP AT it_old_rows INTO ls_old_row.
+          lv_index = sy-tabix.
+          READ TABLE it_new_rows INTO ls_new_row INDEX lv_index.
+          IF sy-subrc <> 0.
+            CONTINUE.
+          ENDIF.
+
+          lt_old_values = foreign_key_values(
+            is_table   = is_table
+            it_columns = lt_parent_columns
+            it_values  = ls_old_row-values
+            iv_rowid   = ls_old_row-rowid ).
+          lt_new_values = foreign_key_values(
+            is_table   = is_table
+            it_columns = lt_parent_columns
+            it_values  = ls_new_row-values
+            iv_rowid   = ls_new_row-rowid ).
+
+          IF foreign_key_keys_equal(
+               is_parent     = is_table
+               it_columns    = lt_parent_columns
+               it_old_values = lt_old_values
+               iv_old_rowid  = ls_old_row-rowid
+               it_new_values = lt_new_values
+               iv_new_rowid  = ls_new_row-rowid ) = abap_true.
+            CONTINUE.
+          ENDIF.
+
+          apply_foreign_key_child_action(
+            is_parent            = is_table
+            is_child             = ls_child
+            is_foreign_key       = ls_foreign_key
+            it_parent_columns    = lt_parent_columns
+            it_parent_values     = lt_old_values
+            iv_parent_rowid      = ls_old_row-rowid
+            it_new_parent_values = lt_new_values
+            iv_new_parent_rowid  = ls_new_row-rowid
+            iv_action            = ls_foreign_key-on_update
+            iv_delete            = abap_false
+            iv_depth             = iv_depth + 1 ).
+        ENDLOOP.
+      ENDLOOP.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD foreign_key_parent.
+    DATA ls_parent_column TYPE zcl_sqlite_schema=>ty_column.
+    DATA lv_name TYPE string.
+
+    es_parent = mo_schema->table( is_foreign_key-table_name ).
+    IF es_parent-name IS INITIAL.
+      RAISE EXCEPTION TYPE zcx_sqlite_error
+        EXPORTING
+          iv_code    = zcx_sqlite_error=>sqlite_error
+          iv_message = |no such table: main.{ is_foreign_key-table_name }|.
+    ENDIF.
+
+    et_parent_columns = is_foreign_key-to_columns.
+    IF lines( et_parent_columns ) = 0.
+      et_parent_columns = es_parent-pk_columns.
+    ENDIF.
+
+    IF lines( et_parent_columns ) = 0
+        OR lines( et_parent_columns ) <> lines( is_foreign_key-from_columns )
+        OR foreign_key_columns_unique(
+             is_parent  = es_parent
+             it_columns = et_parent_columns ) = abap_false.
+      foreign_key_mismatch(
+        is_child  = is_child
+        is_parent = es_parent ).
+    ENDIF.
+
+    LOOP AT et_parent_columns INTO lv_name.
+      ls_parent_column = foreign_key_column(
+        is_table = es_parent
+        iv_name  = lv_name ).
+      IF ls_parent_column-name IS INITIAL.
+        foreign_key_mismatch(
+          is_child  = is_child
+          is_parent = es_parent ).
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD foreign_key_columns_unique.
+    DATA ls_index TYPE zcl_sqlite_schema=>ty_index.
+    DATA lv_found TYPE abap_bool.
+
+    IF lines( is_parent-pk_columns ) = lines( it_columns )
+        AND lines( it_columns ) > 0.
+      lv_found = abap_true.
+      LOOP AT it_columns INTO DATA(lv_name).
+        IF foreign_key_name_in_list(
+             it_names = is_parent-pk_columns
+             iv_name  = lv_name ) = abap_false.
+          lv_found = abap_false.
+          EXIT.
+        ENDIF.
+      ENDLOOP.
+      IF lv_found = abap_true.
+        rv_unique = abap_true.
+        RETURN.
+      ENDIF.
+    ENDIF.
+
+    LOOP AT is_parent-indexes INTO ls_index.
+      IF ls_index-is_unique = abap_false
+          OR ls_index-partial = abap_true
+          OR lines( ls_index-columns ) <> lines( it_columns ).
+        CONTINUE.
+      ENDIF.
+      lv_found = abap_true.
+      LOOP AT it_columns INTO lv_name.
+        IF foreign_key_index_has_column(
+             is_index = ls_index
+             iv_name  = lv_name ) = abap_false.
+          lv_found = abap_false.
+          EXIT.
+        ENDIF.
+      ENDLOOP.
+      IF lv_found = abap_true.
+        rv_unique = abap_true.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD foreign_key_name_in_list.
+    LOOP AT it_names INTO DATA(lv_name).
+      IF to_upper( lv_name ) = to_upper( iv_name ).
+        rv_found = abap_true.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD foreign_key_index_has_column.
+    LOOP AT is_index-columns INTO DATA(ls_column).
+      IF to_upper( ls_column-name ) = to_upper( iv_name ).
+        rv_found = abap_true.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD foreign_key_value.
+    DATA ls_column TYPE zcl_sqlite_schema=>ty_column.
+    DATA lo_value TYPE REF TO zcl_sqlite_value.
+
+    ls_column = foreign_key_column(
+      is_table = is_table
+      iv_name  = iv_name ).
+    IF ls_column-name IS INITIAL.
+      ro_value = zcl_sqlite_value=>null( ).
+      RETURN.
+    ENDIF.
+
+    IF ls_column-rowid_alias = abap_true.
+      ro_value = zcl_sqlite_value=>integer( iv_rowid ).
+      RETURN.
+    ENDIF.
+
+    READ TABLE it_values INTO lo_value INDEX ls_column-cid + 1.
+    IF sy-subrc <> 0.
+      lo_value = zcl_sqlite_value=>null( ).
+    ENDIF.
+    ro_value = lo_value.
+  ENDMETHOD.
+
+  METHOD foreign_key_values.
+    DATA lv_name TYPE string.
+
+    LOOP AT it_columns INTO lv_name.
+      APPEND foreign_key_value(
+        is_table  = is_table
+        iv_name   = lv_name
+        it_values = it_values
+        iv_rowid  = iv_rowid ) TO rt_values.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD foreign_key_child_row_matches.
+    DATA ls_parent_column TYPE zcl_sqlite_schema=>ty_column.
+    DATA lo_child TYPE REF TO zcl_sqlite_value.
+    DATA lo_parent TYPE REF TO zcl_sqlite_value.
+    DATA lv_index TYPE i.
+    DATA lv_collation TYPE string.
+
+    IF lines( is_foreign_key-from_columns ) <> lines( it_parent_values )
+        OR lines( it_parent_columns ) <> lines( it_parent_values ).
+      RETURN.
+    ENDIF.
+
+    lv_index = 1.
+    LOOP AT is_foreign_key-from_columns INTO DATA(lv_child_column).
+      READ TABLE it_parent_columns INTO DATA(lv_parent_column) INDEX lv_index.
+      READ TABLE it_parent_values INTO lo_parent INDEX lv_index.
+      IF sy-subrc <> 0.
+        RETURN.
+      ENDIF.
+
+      lo_child = foreign_key_value(
+        is_table  = is_child
+        iv_name   = lv_child_column
+        it_values = is_row-values
+        iv_rowid  = is_row-rowid ).
+      IF lo_child->is_null( ) = abap_true
+          OR lo_parent->is_null( ) = abap_true.
+        RETURN.
+      ENDIF.
+
+      ls_parent_column = foreign_key_column(
+        is_table = is_parent
+        iv_name  = lv_parent_column ).
+      IF ls_parent_column-name IS INITIAL.
+        RETURN.
+      ENDIF.
+
+      lo_child = zcl_sqlite_expr_eval=>apply_affinity(
+        io_value = lo_child
+        iv_type  = ls_parent_column-type ).
+      lv_collation = ls_parent_column-collation.
+      IF zcl_sqlite_expr_eval=>compare_values(
+           io_left      = lo_child
+           io_right     = lo_parent
+           iv_collation = lv_collation ) <> 0.
+        RETURN.
+      ENDIF.
+      lv_index = lv_index + 1.
+    ENDLOOP.
+
+    rv_matches = abap_true.
+  ENDMETHOD.
+
+  METHOD foreign_key_column.
+    LOOP AT is_table-columns INTO DATA(ls_column).
+      IF to_upper( ls_column-name ) = to_upper( iv_name ).
+        rs_column = ls_column.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD foreign_key_keys_equal.
+    DATA lv_index TYPE i.
+    DATA lv_collation TYPE string.
+    DATA ls_column TYPE zcl_sqlite_schema=>ty_column.
+
+    IF lines( it_columns ) <> lines( it_old_values )
+        OR lines( it_columns ) <> lines( it_new_values ).
+      RETURN.
+    ENDIF.
+
+    lv_index = 1.
+    LOOP AT it_columns INTO DATA(lv_name).
+      READ TABLE it_old_values INTO DATA(lo_old) INDEX lv_index.
+      READ TABLE it_new_values INTO DATA(lo_new) INDEX lv_index.
+      ls_column = foreign_key_column(
+        is_table = is_parent
+        iv_name  = lv_name ).
+      lv_collation = ls_column-collation.
+      IF zcl_sqlite_expr_eval=>compare_values(
+           io_left      = lo_old
+           io_right     = lo_new
+           iv_collation = lv_collation ) <> 0.
+        RETURN.
+      ENDIF.
+      lv_index = lv_index + 1.
+    ENDLOOP.
+
+    rv_equal = abap_true.
+  ENDMETHOD.
+
+  METHOD apply_foreign_key_child_action.
+    DATA lt_child_rows TYPE ty_memory_rows.
+    DATA ls_child_row TYPE ty_memory_row.
+    DATA lt_matching_rows TYPE ty_memory_rows.
+
+    IF iv_action = 'NO ACTION' OR iv_action = 'RESTRICT'.
+      lt_child_rows = read_table_rows( is_child ).
+      LOOP AT lt_child_rows INTO ls_child_row.
+        IF foreign_key_child_row_matches(
+             is_parent         = is_parent
+             is_child          = is_child
+             is_foreign_key    = is_foreign_key
+             it_parent_columns = it_parent_columns
+             it_parent_values  = it_parent_values
+             is_row            = ls_child_row ) = abap_true.
+          foreign_key_error( ).
+        ENDIF.
+      ENDLOOP.
+      RETURN.
+    ENDIF.
+
+    lt_child_rows = read_table_rows( is_child ).
+    LOOP AT lt_child_rows INTO ls_child_row.
+      IF foreign_key_child_row_matches(
+           is_parent         = is_parent
+           is_child          = is_child
+           is_foreign_key    = is_foreign_key
+           it_parent_columns = it_parent_columns
+           it_parent_values  = it_parent_values
+           is_row            = ls_child_row ) = abap_true.
+        APPEND ls_child_row TO lt_matching_rows.
+      ENDIF.
+    ENDLOOP.
+
+    IF lines( lt_matching_rows ) = 0.
+      RETURN.
+    ENDIF.
+
+    IF iv_action = 'CASCADE' AND iv_delete = abap_true.
+      delete_foreign_key_rows(
+        is_child = is_child
+        it_rows  = lt_matching_rows
+        iv_depth = iv_depth ).
+    ELSE.
+      update_foreign_key_rows(
+        is_parent            = is_parent
+        is_child             = is_child
+        is_foreign_key       = is_foreign_key
+        it_parent_columns    = it_parent_columns
+        it_parent_values     = it_parent_values
+        iv_parent_rowid      = iv_parent_rowid
+        it_new_parent_values = it_new_parent_values
+        iv_new_parent_rowid  = iv_new_parent_rowid
+        iv_action            = iv_action
+        iv_depth             = iv_depth ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD update_foreign_key_rows.
+    DATA lt_rows TYPE ty_memory_rows.
+    DATA ls_row TYPE ty_memory_row.
+    DATA lt_old_rows TYPE ty_memory_rows.
+    DATA lt_new_rows TYPE ty_memory_rows.
+    DATA lt_new_values TYPE zcl_sqlite_record=>ty_values.
+    DATA ls_column TYPE zcl_sqlite_schema=>ty_column.
+    DATA lo_value TYPE REF TO zcl_sqlite_value.
+    DATA lv_index TYPE i.
+    DATA lv_row_index TYPE i.
+    DATA lo_context TYPE REF TO zcl_sqlite_row.
+
+    lt_rows = read_table_rows( is_child ).
+    LOOP AT lt_rows INTO ls_row.
+      lv_row_index = sy-tabix.
+      IF foreign_key_child_row_matches(
+           is_parent         = is_parent
+           is_child          = is_child
+           is_foreign_key    = is_foreign_key
+           it_parent_columns = it_parent_columns
+           it_parent_values  = it_parent_values
+           is_row            = ls_row ) = abap_false.
+        CONTINUE.
+      ENDIF.
+
+      APPEND ls_row TO lt_old_rows.
+      lt_new_values = ls_row-values.
+      lv_index = 1.
+      LOOP AT is_foreign_key-from_columns INTO DATA(lv_child_column).
+        ls_column = foreign_key_column(
+          is_table = is_child
+          iv_name  = lv_child_column ).
+        IF ls_column-name IS INITIAL.
+          lv_index = lv_index + 1.
+          CONTINUE.
+        ENDIF.
+
+        CASE iv_action.
+          WHEN 'CASCADE'.
+            READ TABLE it_new_parent_values INTO lo_value INDEX lv_index.
+            IF sy-subrc <> 0.
+              lo_value = zcl_sqlite_value=>null( ).
+            ENDIF.
+          WHEN 'SET NULL'.
+            lo_value = zcl_sqlite_value=>null( ).
+          WHEN 'SET DEFAULT'.
+            lo_value = zcl_sqlite_value=>null( ).
+            IF ls_column-default_expression IS BOUND.
+              lo_value = zcl_sqlite_expr_eval=>evaluate( ls_column-default_expression ).
+            ENDIF.
+          WHEN OTHERS.
+            lo_value = zcl_sqlite_value=>null( ).
+        ENDCASE.
+
+        IF lo_value->is_null( ) = abap_false.
+          lo_value = zcl_sqlite_expr_eval=>apply_affinity(
+            io_value = lo_value
+            iv_type  = ls_column-type ).
+        ENDIF.
+        MODIFY lt_new_values FROM lo_value INDEX ls_column-cid + 1.
+        lv_index = lv_index + 1.
+      ENDLOOP.
+
+      lo_context = row_context(
+        is_table      = is_child
+        iv_table_name = is_child-name
+        it_values     = lt_new_values
+        iv_rowid      = ls_row-rowid ).
+      check_row(
+        is_table   = is_child
+        io_context = lo_context ).
+
+      ls_row-values = lt_new_values.
+      APPEND ls_row TO lt_new_rows.
+      queue_foreign_key_check(
+        is_table  = is_child
+        it_values = lt_new_values ).
+      MODIFY lt_rows FROM ls_row INDEX lv_row_index.
+    ENDLOOP.
+
+    IF lines( lt_new_rows ) = 0.
+      RETURN.
+    ENDIF.
+
+    write_table_rows(
+      is_table = is_child
+      it_rows  = lt_rows ).
+
+    apply_update_foreign_keys(
+      is_table    = is_child
+      it_old_rows = lt_old_rows
+      it_new_rows = lt_new_rows
+      iv_depth    = iv_depth + 1 ).
+  ENDMETHOD.
+
+  METHOD delete_foreign_key_rows.
+    DATA lt_rows TYPE ty_memory_rows.
+    DATA ls_row TYPE ty_memory_row.
+    DATA lt_kept TYPE ty_memory_rows.
+    DATA lt_deleted TYPE ty_memory_rows.
+    DATA lv_delete TYPE abap_bool.
+
+    lt_rows = read_table_rows( is_child ).
+    LOOP AT lt_rows INTO ls_row.
+      lv_delete = abap_false.
+      LOOP AT it_rows INTO DATA(ls_delete).
+        IF ls_delete-rowid = ls_row-rowid.
+          lv_delete = abap_true.
+          EXIT.
+        ENDIF.
+      ENDLOOP.
+      IF lv_delete = abap_true.
+        APPEND ls_row TO lt_deleted.
+      ELSE.
+        APPEND ls_row TO lt_kept.
+      ENDIF.
+    ENDLOOP.
+
+    IF lines( lt_deleted ) = 0.
+      RETURN.
+    ENDIF.
+
+    write_table_rows(
+      is_table = is_child
+      it_rows  = lt_kept ).
+
+    apply_delete_foreign_keys(
+      is_table = is_child
+      it_rows  = lt_deleted
+      iv_depth = iv_depth + 1 ).
+  ENDMETHOD.
+
+  METHOD foreign_key_error.
+    RAISE EXCEPTION TYPE zcx_sqlite_error
+      EXPORTING
+        iv_code    = zcx_sqlite_error=>sqlite_constraint
+        iv_message = 'FOREIGN KEY constraint failed'.
+  ENDMETHOD.
+
+  METHOD foreign_key_mismatch.
+    RAISE EXCEPTION TYPE zcx_sqlite_error
+      EXPORTING
+        iv_code    = zcx_sqlite_error=>sqlite_constraint
+        iv_message = |foreign key mismatch - "{ is_child-name }" referencing "{ is_parent-name }"|.
   ENDMETHOD.
 
   METHOD row_context.

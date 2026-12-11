@@ -514,6 +514,90 @@ async function verifyColumnConstraints(SQL, tempDir) {
   );
 }
 
+async function verifyForeignKeys(SQL, tempDir) {
+  const fileName = (await zcl_sqlite_scenario.foreign_keys({rv_name: 1})).get();
+  const exported = await openExported(SQL, tempDir, fileName, "foreign-keys.db");
+  const reference = new SQL.Database();
+  const statements = [
+    "PRAGMA foreign_keys = ON",
+    "CREATE TABLE parent (id INTEGER PRIMARY KEY, code TEXT UNIQUE)",
+    "CREATE TABLE cascade_child (id INTEGER PRIMARY KEY, pid INTEGER REFERENCES parent(id) ON DELETE CASCADE ON UPDATE CASCADE)",
+    "CREATE TABLE null_child (id INTEGER PRIMARY KEY, code TEXT REFERENCES parent(code) ON DELETE SET NULL ON UPDATE CASCADE)",
+    "INSERT INTO parent VALUES (1, 'a'), (2, 'b'), (3, 'c')",
+    "INSERT INTO cascade_child VALUES (1, 1), (2, 2)",
+    "INSERT INTO null_child VALUES (1, 'a'), (2, 'b')",
+    "UPDATE parent SET id = 10, code = 'aa' WHERE id = 1",
+    "DELETE FROM parent WHERE id = 2",
+    "CREATE TABLE default_parent (id INTEGER PRIMARY KEY)",
+    "CREATE TABLE default_child (id INTEGER PRIMARY KEY, pid INTEGER DEFAULT 1 REFERENCES default_parent(id) ON DELETE SET DEFAULT ON UPDATE SET DEFAULT)",
+    "INSERT INTO default_parent VALUES (1), (2)",
+    "INSERT INTO default_child VALUES (1, 1), (2, 2)",
+    "UPDATE default_parent SET id = 3 WHERE id = 2",
+    "DELETE FROM default_parent WHERE id = 3",
+    "CREATE TABLE composite_parent (a INTEGER, b INTEGER, PRIMARY KEY (a, b))",
+    "CREATE TABLE composite_child (id INTEGER PRIMARY KEY, a INTEGER, b INTEGER, FOREIGN KEY (a, b) REFERENCES composite_parent(a, b) ON DELETE CASCADE)",
+    "INSERT INTO composite_parent VALUES (1, 2), (3, 4)",
+    "INSERT INTO composite_child VALUES (1, 1, 2), (2, 3, 4), (3, 3, NULL)",
+    "DELETE FROM composite_parent WHERE a = 1",
+    "CREATE TABLE self_ref (id INTEGER PRIMARY KEY, pid INTEGER REFERENCES self_ref(id))",
+    "INSERT INTO self_ref VALUES (2, 1), (1, 1)",
+    "CREATE TABLE no_key (id INTEGER, code TEXT)",
+    "CREATE TABLE bad_ref (id INTEGER PRIMARY KEY, pid INTEGER REFERENCES no_key(id))",
+  ];
+  const failures = [
+    "INSERT INTO cascade_child VALUES (3, 99)",
+    "INSERT INTO null_child VALUES (3, 'zz')",
+    "INSERT INTO self_ref VALUES (3, 99)",
+    "INSERT INTO bad_ref VALUES (1, 1)",
+  ];
+  const tables = {
+    parent: ["id", "code"],
+    cascade_child: ["id", "pid"],
+    null_child: ["id", "code"],
+    default_parent: ["id"],
+    default_child: ["id", "pid"],
+    composite_parent: ["a", "b"],
+    composite_child: ["id", "a", "b"],
+    self_ref: ["id", "pid"],
+    no_key: ["id", "code"],
+    bad_ref: ["id", "pid"],
+  };
+
+  try {
+    for (const sql of statements) {
+      reference.run(sql);
+    }
+    for (const sql of failures) {
+      assert.throws(
+        () => reference.run(sql),
+        /(FOREIGN KEY constraint failed|foreign key mismatch)/,
+        `reference should reject: ${sql}`,
+      );
+    }
+
+    assert.equal(scalar(exported.db, "PRAGMA integrity_check"), "ok", "integrity_check failed");
+    assert.deepEqual(
+      rows(exported.db, "SELECT type, name, tbl_name, rootpage, sql FROM sqlite_schema ORDER BY rowid"),
+      rows(reference, "SELECT type, name, tbl_name, rootpage, sql FROM sqlite_schema ORDER BY rowid"),
+      "sqlite_schema rows differ",
+    );
+    for (const [table, columns] of Object.entries(tables)) {
+      assert.deepEqual(
+        typedRows(exported.db, table, columns),
+        typedRows(reference, table, columns),
+        `${table} typed rows differ`,
+      );
+    }
+  } finally {
+    exported.db.close();
+    reference.close();
+  }
+
+  console.log(
+    `export-and-verify: ${fileName} ok (${exported.bytes.length} bytes, ${exported.blocks} blocks, foreign keys)`,
+  );
+}
+
 async function verifyUniqueKeys(SQL, tempDir) {
   const fileName = (await zcl_sqlite_scenario.unique_keys({rv_name: 1})).get();
   const exported = await openExported(SQL, tempDir, fileName, "unique.db");
@@ -1410,6 +1494,7 @@ try {
     ["insert", verifyInsert],
     ["insert-statements", verifyInsertStatements],
     ["constraints", verifyColumnConstraints],
+    ["foreign-keys", verifyForeignKeys],
     ["unique", verifyUniqueKeys],
     ["views", verifyViews],
     ["alter-table", verifyAlterTable],
