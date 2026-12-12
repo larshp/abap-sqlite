@@ -37,6 +37,7 @@ CLASS ltcl_database DEFINITION FINAL FOR TESTING
     METHODS ctes FOR TESTING RAISING zcx_sqlite_error.
     METHODS alter_table FOR TESTING RAISING zcx_sqlite_error.
     METHODS pragmas FOR TESTING RAISING zcx_sqlite_error.
+    METHODS integrity_check FOR TESTING RAISING zcx_sqlite_error.
     METHODS pragma_page_size FOR TESTING RAISING zcx_sqlite_error.
     METHODS foreign_keys FOR TESTING RAISING zcx_sqlite_error.
 
@@ -4809,6 +4810,79 @@ CLASS ltcl_database IMPLEMENTATION.
 
     lo_database->close( ).
     lo_vfs->zif_sqlite_vfs~delete( lv_name ).
+  ENDMETHOD.
+
+  METHOD integrity_check.
+    DATA lo_vfs      TYPE REF TO zcl_sqlite_vfs_table.
+    DATA lo_database TYPE REF TO zcl_sqlite_database.
+    DATA rs_result   TYPE zcl_sqlite_database=>ty_result.
+    DATA ls_row      TYPE zcl_sqlite_record=>ty_values.
+    DATA lo_value    TYPE REF TO zcl_sqlite_value.
+    DATA ls_header   TYPE zcl_sqlite_header=>ty_header.
+    DATA lv_data     TYPE xstring.
+    DATA lv_name     TYPE string.
+    DATA lv_corrupt  TYPE string.
+
+    lv_name = 'test/m8_3_integrity.db'.
+    lv_corrupt = 'test/m8_3_integrity_corrupt.db'.
+    lo_vfs = NEW zcl_sqlite_vfs_table( ).
+    lo_vfs->zif_sqlite_vfs~delete( lv_name ).
+    lo_vfs->zif_sqlite_vfs~delete( lv_corrupt ).
+
+    lo_database = zcl_sqlite_database=>open( lv_name ).
+    lo_database->execute( 'CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT)' ).
+    lo_database->execute( 'INSERT INTO t VALUES (1, ''one''), (2, ''two'')' ).
+    lo_database->execute( 'CREATE INDEX t_name ON t(name)' ).
+
+    rs_result = lo_database->query( 'PRAGMA integrity_check' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lines( rs_result-columns )
+      exp = 1
+      msg = 'integrity_check columns' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lines( rs_result-rows )
+      exp = 1
+      msg = 'integrity_check rows' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_text( )
+      exp = 'ok'
+      msg = 'integrity_check healthy database' ).
+
+    lo_database->close( ).
+    lv_data = lo_vfs->export( lv_name ).
+    ls_header = zcl_sqlite_header=>parse( lv_data ).
+    lv_data = zcl_sqlite_bytes=>write_u8(
+      iv_data   = lv_data
+      iv_offset = CONV i( ls_header-page_size )
+      iv_value  = 255 ).
+    lo_vfs->import(
+      iv_name = lv_corrupt
+      iv_data = lv_data ).
+
+    lo_database = zcl_sqlite_database=>open( lv_corrupt ).
+    rs_result = lo_database->query( 'PRAGMA integrity_check' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = boolc( lines( rs_result-rows ) >= 1 )
+      exp = abap_true
+      msg = 'integrity_check reports corruption' ).
+    READ TABLE rs_result-rows INTO ls_row INDEX 1.
+    READ TABLE ls_row INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = boolc( lo_value->as_text( ) <> 'ok' )
+      exp = abap_true
+      msg = 'integrity_check corrupt result' ).
+
+    rs_result = lo_database->query( 'PRAGMA integrity_check(1)' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lines( rs_result-rows )
+      exp = 1
+      msg = 'integrity_check error limit' ).
+
+    lo_database->close( ).
+    lo_vfs->zif_sqlite_vfs~delete( lv_name ).
+    lo_vfs->zif_sqlite_vfs~delete( lv_corrupt ).
   ENDMETHOD.
 
   METHOD pragma_page_size.

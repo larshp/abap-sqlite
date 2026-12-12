@@ -383,6 +383,11 @@ CLASS zcl_sqlite_database DEFINITION
       IMPORTING iv_index         TYPE string
       RETURNING VALUE(rs_result) TYPE ty_result.
 
+    METHODS pragma_integrity_check
+      IMPORTING iv_value         TYPE string
+      RETURNING VALUE(rs_result) TYPE ty_result
+      RAISING   zcx_sqlite_error.
+
     METHODS pragma_single
       IMPORTING iv_column        TYPE string
                 iv_value         TYPE int8
@@ -3101,6 +3106,8 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
         rs_result = pragma_index_list( lv_value ).
       WHEN 'INDEX_INFO'.
         rs_result = pragma_index_info( lv_value ).
+      WHEN 'INTEGRITY_CHECK'.
+        rs_result = pragma_integrity_check( lv_value ).
       WHEN 'PAGE_SIZE'.
         IF lv_value IS INITIAL.
           rs_result = pragma_single(
@@ -3374,6 +3381,42 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
       ELSE.
         APPEND zcl_sqlite_value=>text( ls_column-name ) TO lt_row.
       ENDIF.
+      APPEND lt_row TO rs_result-rows.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD pragma_integrity_check.
+    DATA lt_errors TYPE string_table.
+    DATA lt_row    TYPE ty_row.
+    DATA lv_error  TYPE string.
+    DATA lv_limit  TYPE int8.
+
+    APPEND 'integrity_check' TO rs_result-columns.
+
+    lt_errors = zcl_sqlite_integrity=>check(
+      io_pager  = mo_pager
+      io_schema = mo_schema ).
+
+    IF lines( lt_errors ) = 0.
+      APPEND zcl_sqlite_value=>text( 'ok' ) TO lt_row.
+      APPEND lt_row TO rs_result-rows.
+      RETURN.
+    ENDIF.
+
+    lv_limit = 100.
+    IF iv_value IS NOT INITIAL.
+      lv_limit = pragma_integer( iv_value ).
+      IF lv_limit < 1.
+        lv_limit = lines( lt_errors ).
+      ENDIF.
+    ENDIF.
+
+    LOOP AT lt_errors INTO lv_error.
+      IF sy-tabix > lv_limit.
+        EXIT.
+      ENDIF.
+      CLEAR lt_row.
+      APPEND zcl_sqlite_value=>text( lv_error ) TO lt_row.
       APPEND lt_row TO rs_result-rows.
     ENDLOOP.
   ENDMETHOD.
