@@ -1,0 +1,10 @@
+{
+  "description": "Throughput floor for the M8.5 CI benchmark. The reference rows/sec come from the M8.4 workload on Node v22.18.0, Windows 11 x64. CI runners are shared and slower, so a large regression only fails the build when throughput drops below the floor.",
+  "runs": 3,
+  "minimum_ratio": 0.25,
+  "reference": {
+    "insert_rows_per_sec": 42.64,
+    "lookup_rows_per_sec": 233.24,
+    "scan_rows_per_sec": 2287.40
+  }
+}

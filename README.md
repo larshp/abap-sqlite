@@ -228,6 +228,23 @@ The insert gain comes from four changes:
 Point lookup is unchanged because each `step()` still renders the bound values into SQL and
 re-parses the statement. That is a separate API-level optimization, not part of M8.4.
 
+### M8.5 CI benchmark
+
+`npm test` ends with `npm run benchmark:ci`. It runs the M8.4 engine workload three times and
+compares the median throughput with `test/benchmarks/m8_5.json`:
+
+| Operation | Reference rows/sec | CI floor (25%) |
+|-----------|--------------------|----------------|
+| insert | 42.64 | 10.66 |
+| point lookup | 233.24 | 58.31 |
+| scan | 2,287.40 | 571.85 |
+
+The floors are deliberately conservative: GitHub's shared runners are slower and noisier than a
+local machine, but a large regression still fails the build. The current numbers are printed on
+every CI run, so the trend is visible in the logs. Set `BENCHMARK_RUNS` to override the number of
+samples.
+
 ## CI
 
 `.github/workflows/test.yml` runs `npm ci` and `npm test` on every push and pull request.
+`npm test` includes the benchmark regression check, so the workflow tracks throughput as well.
