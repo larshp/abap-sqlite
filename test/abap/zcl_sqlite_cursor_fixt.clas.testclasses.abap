@@ -11,6 +11,7 @@ CLASS ltcl_cursor DEFINITION FINAL FOR TESTING
 
     METHODS scan_all FOR TESTING RAISING zcx_sqlite_error.
     METHODS seek_points FOR TESTING RAISING zcx_sqlite_error.
+    METHODS last_row FOR TESTING RAISING zcx_sqlite_error.
     METHODS empty_tree FOR TESTING RAISING zcx_sqlite_error.
     METHODS overflow_payloads FOR TESTING RAISING zcx_sqlite_error.
 
@@ -167,6 +168,28 @@ CLASS ltcl_cursor IMPLEMENTATION.
                                         exp = 10000 ).
   ENDMETHOD.
 
+  METHOD last_row.
+    DATA lo_cursor TYPE REF TO zcl_sqlite_cursor.
+    DATA lt_values TYPE zcl_sqlite_record=>ty_values.
+    DATA lo_value TYPE REF TO zcl_sqlite_value.
+
+    lo_cursor = open_cursor(
+      iv_name      = c_ten_thousand
+      iv_root_page = c_ten_thousand_root ).
+
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_cursor->last( )
+      exp = abap_true ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_cursor->rowid( )
+      exp = 10000 ).
+    lt_values = lo_cursor->values( ).
+    READ TABLE lt_values INTO lo_value INDEX 1.
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_text( )
+      exp = expected_value( 10000 ) ).
+  ENDMETHOD.
+
   METHOD empty_tree.
     DATA lo_cursor TYPE REF TO zcl_sqlite_cursor.
 
@@ -175,6 +198,9 @@ CLASS ltcl_cursor IMPLEMENTATION.
 
     cl_abap_unit_assert=>assert_equals(
       act = lo_cursor->first( )
+      exp = abap_false ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_cursor->last( )
       exp = abap_false ).
     cl_abap_unit_assert=>assert_equals(
       act = lo_cursor->is_valid( )

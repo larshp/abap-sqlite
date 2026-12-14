@@ -94,6 +94,17 @@ CLASS zcl_sqlite_index_writer DEFINITION
       RETURNING VALUE(rs_split) TYPE ty_split
       RAISING   zcx_sqlite_error.
 
+* patch a leaf in place when it has room; returns false when a split or a
+* full page rebuild is needed
+    METHODS insert_into_leaf
+      IMPORTING iv_page         TYPE i
+                is_raw          TYPE zcl_sqlite_pager=>ty_page
+                is_page         TYPE zcl_sqlite_page=>ty_page
+                iv_insert_index TYPE i
+                iv_cell         TYPE xstring
+      RETURNING VALUE(rv_ok)    TYPE abap_bool
+      RAISING   zcx_sqlite_error.
+
     METHODS insert_interior_page
       IMPORTING iv_page            TYPE i
                 is_raw             TYPE zcl_sqlite_pager=>ty_page
@@ -463,6 +474,18 @@ CLASS zcl_sqlite_index_writer IMPLEMENTATION.
         EXIT.
       ENDIF.
     ENDLOOP.
+
+* the common append case only shifts one cell and the pointer array, instead
+* of rebuilding the whole page for every insert
+    IF insert_into_leaf(
+         iv_page         = iv_page
+         is_raw          = is_raw
+         is_page         = is_page
+         iv_insert_index = lv_insert_index
+         iv_cell         = iv_cell ) = abap_true.
+      RETURN.
+    ENDIF.
+
     INSERT ls_new INTO lt_cells INDEX lv_insert_index.
 
     lv_required = c_leaf_header_size + lines( lt_cells ) * 2.
@@ -525,6 +548,73 @@ CLASS zcl_sqlite_index_writer IMPLEMENTATION.
                         iv_data = lv_right_data ).
     rs_split-split = abap_true.
     rs_split-right_page = lv_right_page.
+  ENDMETHOD.
+
+  METHOD insert_into_leaf.
+    DATA lv_data          TYPE xstring.
+    DATA lv_cell_length   TYPE i.
+    DATA lv_cell_count    TYPE i.
+    DATA lv_content_start TYPE i.
+    DATA lv_pointer_end   TYPE i.
+    DATA lv_new_content   TYPE i.
+    DATA lv_index         TYPE i.
+    DATA lv_cell_offset   TYPE i.
+    DATA lv_stored_content TYPE int8.
+
+    lv_data = is_raw-data.
+    lv_cell_length = xstrlen( iv_cell ).
+    lv_cell_count = is_page-cell_count.
+    lv_content_start = is_page-cell_content_offset.
+    IF lv_content_start > xstrlen( lv_data ).
+      lv_content_start = mv_usable_size.
+    ENDIF.
+
+    lv_pointer_end = is_page-cell_pointer_offset + ( lv_cell_count + 1 ) * 2.
+    lv_new_content = lv_content_start - lv_cell_length.
+    IF lv_new_content < lv_pointer_end.
+* let the caller fall back to read_leaf_cells + build_leaf_page, which can
+* use freeblocks and split when necessary
+      RETURN.
+    ENDIF.
+
+* the new cell grows down from the current content start
+    lv_data = splice( iv_data   = lv_data
+                      iv_offset = lv_new_content
+                      iv_value  = iv_cell ).
+
+* shift the later cell pointers one slot to the right
+    lv_index = lv_cell_count.
+    WHILE lv_index >= iv_insert_index.
+      READ TABLE is_page-cell_offsets INTO lv_cell_offset INDEX lv_index.
+      IF sy-subrc <> 0.
+        RETURN.
+      ENDIF.
+      lv_data = set_u16(
+        iv_data   = lv_data
+        iv_offset = is_page-cell_pointer_offset + lv_index * 2
+        iv_value  = CONV int8( lv_cell_offset ) ).
+      lv_index = lv_index - 1.
+    ENDWHILE.
+
+    lv_data = set_u16(
+      iv_data   = lv_data
+      iv_offset = is_page-cell_pointer_offset + ( iv_insert_index - 1 ) * 2
+      iv_value  = CONV int8( lv_new_content ) ).
+
+    lv_stored_content = lv_new_content.
+    IF lv_stored_content = 65536.
+      lv_stored_content = 0.
+    ENDIF.
+    lv_data = set_u16( iv_data   = lv_data
+                       iv_offset = is_page-cell_pointer_offset - 5
+                       iv_value  = CONV int8( lv_cell_count + 1 ) ).
+    lv_data = set_u16( iv_data   = lv_data
+                       iv_offset = is_page-cell_pointer_offset - 3
+                       iv_value  = lv_stored_content ).
+
+    mo_pager->put_page( iv_page = iv_page
+                        iv_data = lv_data ).
+    rv_ok = abap_true.
   ENDMETHOD.
 
   METHOD insert_interior_page.

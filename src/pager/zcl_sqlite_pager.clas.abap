@@ -14,7 +14,10 @@ CLASS zcl_sqlite_pager DEFINITION
   CREATE PUBLIC.
 
   PUBLIC SECTION.
-    CONSTANTS c_default_cache_size TYPE i VALUE 10.
+* 512 pages keeps a multi-megabyte working set in memory without making an
+* ABAP session carry the whole file. M8.4 raised this from the tiny 10-page
+* cache that caused almost every scan page to be read again.
+    CONSTANTS c_default_cache_size TYPE i VALUE 512.
     CONSTANTS c_max_change_counter TYPE int8 VALUE 4294967295.
 
     TYPES: BEGIN OF ty_page,
@@ -128,6 +131,18 @@ CLASS zcl_sqlite_pager DEFINITION
            END OF ty_dirty_page.
     TYPES ty_dirty TYPE HASHED TABLE OF ty_dirty_page WITH UNIQUE KEY number.
 
+* undo log for one statement inside an explicit transaction. It stores the
+* page state at the start of the statement only for pages the statement
+* actually changes, instead of copying every dirty page on every step.
+    TYPES: BEGIN OF ty_statement_page,
+             number       TYPE i,
+             existed      TYPE abap_bool,
+             data         TYPE xstring,
+             btree_offset TYPE i,
+           END OF ty_statement_page.
+    TYPES ty_statement_pages TYPE HASHED TABLE OF ty_statement_page
+      WITH UNIQUE KEY number.
+
     DATA mo_file TYPE REF TO zif_sqlite_file.
     DATA mv_header TYPE zcl_sqlite_header=>ty_header.
     DATA mv_page_size TYPE i.
@@ -155,7 +170,7 @@ CLASS zcl_sqlite_pager DEFINITION
 
 * statement-level savepoint inside an explicit transaction
     DATA mv_statement_valid TYPE abap_bool.
-    DATA mt_statement_dirty TYPE ty_dirty.
+    DATA mt_statement_pages TYPE ty_statement_pages.
     DATA mv_statement_header TYPE zcl_sqlite_header=>ty_header.
     DATA mv_statement_page_count TYPE i.
     DATA mv_statement_page_size TYPE i.
@@ -208,6 +223,9 @@ CLASS zcl_sqlite_pager DEFINITION
 
     METHODS put_cache
       IMPORTING is_entry TYPE ty_cache_entry.
+
+    METHODS remember_statement_page
+      IMPORTING iv_page TYPE i.
 
     METHODS evict_lru.
 
@@ -275,6 +293,7 @@ CLASS zcl_sqlite_pager IMPLEMENTATION.
     DATA ls_entry TYPE ty_cache_entry.
     DATA ls_read TYPE zif_sqlite_file=>ty_read_result.
     DATA lv_offset TYPE i.
+    FIELD-SYMBOLS <ls_entry> TYPE ty_cache_entry.
 
     IF iv_page < 1 OR iv_page > mv_page_count.
       fail( iv_code    = zcx_sqlite_error=>sqlite_corrupt
@@ -290,15 +309,16 @@ CLASS zcl_sqlite_pager IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    READ TABLE mt_cache INTO ls_entry WITH KEY number = iv_page.
+* update the LRU tick in place; copying the entry out and back would copy the
+* page xstring on every cache hit
+    READ TABLE mt_cache ASSIGNING <ls_entry> WITH KEY number = iv_page.
     IF sy-subrc = 0.
       mv_hits = mv_hits + 1.
       mv_tick = mv_tick + 1.
-      ls_entry-last_used = mv_tick.
-      put_cache( ls_entry ).
-      rs_page-number = ls_entry-number.
-      rs_page-data = ls_entry-data.
-      rs_page-btree_offset = ls_entry-btree_offset.
+      <ls_entry>-last_used = mv_tick.
+      rs_page-number = <ls_entry>-number.
+      rs_page-data = <ls_entry>-data.
+      rs_page-btree_offset = <ls_entry>-btree_offset.
       RETURN.
     ENDIF.
 
@@ -350,9 +370,10 @@ CLASS zcl_sqlite_pager IMPLEMENTATION.
     ENDIF.
 
     ensure_snapshot( ).
+    remember_statement_page( iv_page ).
 
 * copy-on-write: drop the clean cached copy and keep the new page in mt_dirty
-    DELETE mt_cache WHERE number = iv_page.
+    DELETE TABLE mt_cache WITH TABLE KEY number = iv_page.
     ls_dirty-number = iv_page.
     ls_dirty-data = iv_data.
     IF iv_page = 1.
@@ -360,7 +381,7 @@ CLASS zcl_sqlite_pager IMPLEMENTATION.
     ELSE.
       ls_dirty-btree_offset = 0.
     ENDIF.
-    DELETE mt_dirty WHERE number = iv_page.
+    DELETE TABLE mt_dirty WITH TABLE KEY number = iv_page.
     INSERT ls_dirty INTO TABLE mt_dirty.
   ENDMETHOD.
 
@@ -661,7 +682,7 @@ CLASS zcl_sqlite_pager IMPLEMENTATION.
     CLEAR mv_header_dirty.
     CLEAR mv_snapshot_valid.
 * the cached page 1 has the old header bytes
-    DELETE mt_cache WHERE number = 1.
+    DELETE TABLE mt_cache WITH TABLE KEY number = 1.
     release_write_lock( ).
   ENDMETHOD.
 
@@ -720,7 +741,7 @@ CLASS zcl_sqlite_pager IMPLEMENTATION.
     mv_page_size = lv_page_size.
     mv_page_count = lv_page_count.
     CLEAR mt_cache.
-    CLEAR mt_statement_dirty.
+    CLEAR mt_statement_pages.
     CLEAR mv_statement_valid.
     mv_tick = 0.
     rv_changed = abap_true.
@@ -736,7 +757,7 @@ CLASS zcl_sqlite_pager IMPLEMENTATION.
     CLEAR mt_dirty.
     CLEAR mv_header_dirty.
     CLEAR mv_statement_valid.
-    CLEAR mt_statement_dirty.
+    CLEAR mt_statement_pages.
     DELETE mt_cache WHERE number > mv_page_count.
     release_write_lock( ).
   ENDMETHOD.
@@ -747,7 +768,7 @@ CLASS zcl_sqlite_pager IMPLEMENTATION.
             iv_message = 'a statement is already active' ).
     ENDIF.
 
-    mt_statement_dirty = mt_dirty.
+    CLEAR mt_statement_pages.
     mv_statement_header = mv_header.
     mv_statement_page_count = mv_page_count.
     mv_statement_page_size = mv_page_size.
@@ -757,15 +778,29 @@ CLASS zcl_sqlite_pager IMPLEMENTATION.
 
   METHOD commit_statement.
     CLEAR mv_statement_valid.
-    CLEAR mt_statement_dirty.
+    CLEAR mt_statement_pages.
   ENDMETHOD.
 
   METHOD rollback_statement.
+    DATA ls_page TYPE ty_statement_page.
+    DATA ls_dirty TYPE ty_dirty_page.
+
     IF mv_statement_valid = abap_false.
       RETURN.
     ENDIF.
 
-    mt_dirty = mt_statement_dirty.
+    LOOP AT mt_statement_pages INTO ls_page.
+      IF ls_page-existed = abap_true.
+        ls_dirty-number = ls_page-number.
+        ls_dirty-data = ls_page-data.
+        ls_dirty-btree_offset = ls_page-btree_offset.
+        DELETE TABLE mt_dirty WITH TABLE KEY number = ls_page-number.
+        INSERT ls_dirty INTO TABLE mt_dirty.
+      ELSE.
+        DELETE TABLE mt_dirty WITH TABLE KEY number = ls_page-number.
+      ENDIF.
+    ENDLOOP.
+
     mv_header = mv_statement_header.
     mv_page_count = mv_statement_page_count.
     mv_page_size = mv_statement_page_size.
@@ -773,7 +808,7 @@ CLASS zcl_sqlite_pager IMPLEMENTATION.
     DELETE mt_cache WHERE number > mv_page_count.
 
     CLEAR mv_statement_valid.
-    CLEAR mt_statement_dirty.
+    CLEAR mt_statement_pages.
   ENDMETHOD.
 
   METHOD dirty_page_count.
@@ -815,6 +850,34 @@ CLASS zcl_sqlite_pager IMPLEMENTATION.
     IF sy-subrc <> 0.
       INSERT is_entry INTO TABLE mt_cache.
     ENDIF.
+  ENDMETHOD.
+
+  METHOD remember_statement_page.
+    DATA ls_page TYPE ty_statement_page.
+    DATA ls_dirty TYPE ty_dirty_page.
+
+    IF mv_statement_valid = abap_false.
+      RETURN.
+    ENDIF.
+
+* keep only the first state per page; later writes in the same statement
+* must still be undone back to the state at the statement start
+    READ TABLE mt_statement_pages TRANSPORTING NO FIELDS
+      WITH KEY number = iv_page.
+    IF sy-subrc = 0.
+      RETURN.
+    ENDIF.
+
+    ls_page-number = iv_page.
+    READ TABLE mt_dirty INTO ls_dirty WITH KEY number = iv_page.
+    IF sy-subrc = 0.
+      ls_page-existed = abap_true.
+      ls_page-data = ls_dirty-data.
+      ls_page-btree_offset = ls_dirty-btree_offset.
+    ELSE.
+      ls_page-existed = abap_false.
+    ENDIF.
+    INSERT ls_page INTO TABLE mt_statement_pages.
   ENDMETHOD.
 
   METHOD evict_lru.

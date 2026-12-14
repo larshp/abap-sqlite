@@ -43,3 +43,44 @@ for (const measurement of measurements) {
     per_op_us.toFixed(2).padStart(11),
   );
 }
+
+const engineResult = await zcl_sqlite_benchmark.run_engine();
+const engineFields = engineResult.get();
+const engineValue = (name) => Number(engineFields[name].get());
+
+const engineMeasurements = [
+  {
+    name: "insert row, 4 columns",
+    count: engineValue("row_count"),
+    total_us: engineValue("insert_us"),
+  },
+  {
+    name: "commit",
+    count: 1,
+    total_us: engineValue("commit_us"),
+  },
+  {
+    name: "point lookup by primary key",
+    count: engineValue("lookup_count"),
+    total_us: engineValue("lookup_us"),
+  },
+  {
+    name: "ordered scan",
+    count: engineValue("scan_rows"),
+    total_us: engineValue("scan_us"),
+  },
+];
+
+console.log("");
+console.log("M8.4 engine workload, memory VFS");
+console.log("operation                      count      total ms    per op us");
+for (const measurement of engineMeasurements) {
+  const total_ms = measurement.total_us / 1000;
+  const per_op_us = measurement.total_us / measurement.count;
+  console.log(
+    measurement.name.padEnd(30),
+    String(measurement.count).padStart(6),
+    total_ms.toFixed(2).padStart(12),
+    per_op_us.toFixed(2).padStart(11),
+  );
+}

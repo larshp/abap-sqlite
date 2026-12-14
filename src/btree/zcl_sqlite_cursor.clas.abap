@@ -19,6 +19,10 @@ CLASS zcl_sqlite_cursor DEFINITION
       RETURNING VALUE(rv_found) TYPE abap_bool
       RAISING   zcx_sqlite_error.
 
+    METHODS last
+      RETURNING VALUE(rv_found) TYPE abap_bool
+      RAISING   zcx_sqlite_error.
+
     METHODS next
       RETURNING VALUE(rv_found) TYPE abap_bool
       RAISING   zcx_sqlite_error.
@@ -61,6 +65,9 @@ CLASS zcl_sqlite_cursor DEFINITION
 
     METHODS clear_position.
     METHODS descend_left
+      IMPORTING iv_page TYPE i
+      RAISING   zcx_sqlite_error.
+    METHODS descend_right
       IMPORTING iv_page TYPE i
       RAISING   zcx_sqlite_error.
     METHODS find_leaf
@@ -118,6 +125,20 @@ CLASS zcl_sqlite_cursor IMPLEMENTATION.
     ENDIF.
 
     mv_cell_index = 1.
+    load_current( ).
+    RETURN abap_true.
+  ENDMETHOD.
+
+  METHOD last.
+    clear_position( ).
+    descend_right( mv_root_page ).
+
+    IF mv_valid = abap_false.
+      clear_position( ).
+      RETURN abap_false.
+    ENDIF.
+
+    mv_cell_index = ms_leaf_page-cell_count.
     load_current( ).
     RETURN abap_true.
   ENDMETHOD.
@@ -233,6 +254,55 @@ CLASS zcl_sqlite_cursor IMPLEMENTATION.
           APPEND ls_frame TO mt_frames.
           lv_page = child_page( is_frame = ls_frame
                                 iv_index = 1 ).
+        WHEN OTHERS.
+          fail( 'cursor found a non-table b-tree page' ).
+      ENDCASE.
+    ENDWHILE.
+
+    fail( 'b-tree child page number is invalid' ).
+  ENDMETHOD.
+
+  METHOD descend_right.
+    DATA lv_page TYPE i.
+    DATA lv_iterations TYPE i.
+    DATA ls_raw TYPE zcl_sqlite_pager=>ty_page.
+    DATA ls_page TYPE zcl_sqlite_page=>ty_page.
+    DATA ls_frame TYPE ty_frame.
+
+    lv_page = iv_page.
+    WHILE lv_page > 0.
+      lv_iterations = lv_iterations + 1.
+      IF lv_iterations > mo_pager->page_count( ).
+        fail( 'b-tree is deeper than the file' ).
+      ENDIF.
+
+      ls_raw = mo_pager->get_page( lv_page ).
+      ls_page = zcl_sqlite_page=>parse(
+        iv_data   = ls_raw-data
+        iv_offset = ls_raw-btree_offset ).
+
+      CASE ls_page-page_type.
+        WHEN zcl_sqlite_page=>c_table_leaf.
+          mv_leaf_number = lv_page.
+          ms_leaf_data = ls_raw-data.
+          ms_leaf_page = ls_page.
+          mv_cell_index = 0.
+          mv_valid = abap_false.
+          IF ls_page-cell_count > 0.
+            mv_valid = abap_true.
+          ELSEIF lines( mt_frames ) > 0.
+            fail( 'non-root table leaf is empty' ).
+          ENDIF.
+          RETURN.
+        WHEN zcl_sqlite_page=>c_table_interior.
+* the rightmost child is at cell_count + 1
+          ls_frame-page_number = lv_page.
+          ls_frame-data = ls_raw-data.
+          ls_frame-page = ls_page.
+          ls_frame-cell_index = ls_page-cell_count + 1.
+          APPEND ls_frame TO mt_frames.
+          lv_page = child_page( is_frame = ls_frame
+                                iv_index = ls_frame-cell_index ).
         WHEN OTHERS.
           fail( 'cursor found a non-table b-tree page' ).
       ENDCASE.

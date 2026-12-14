@@ -203,6 +203,31 @@ reproduces the numbers from `zcl_sqlite_benchmark`. The loops are ABAP, the timi
 and the cleanup are outside the measured section. Run-to-run noise is around ±20%; treat these
 as order-of-magnitude numbers for Phase 8.
 
+### M8.4 engine workload
+
+M8.4 adds an engine-level workload to the same command: 500 rows with a secondary index,
+prepared inserts inside one transaction, 500 primary-key lookups and an ordered scan, all on
+the in-memory VFS. Before/after numbers from the same Windows machine:
+
+| Operation | Before M8.4 | After M8.4 | Change |
+|-----------|-------------|------------|--------|
+| insert row, 4 columns, 1 secondary index | 63.5 ms | 23.5 ms | 2.7× |
+| commit, 500 rows | 1.8 ms | 2.0 ms | unchanged |
+| point lookup by primary key | 4.1 ms | 4.3 ms | unchanged |
+| ordered scan, 500 rows | 220 ms | 219 ms | unchanged |
+
+The insert gain comes from four changes:
+
+- `max_rowid` descends to the rightmost leaf of the table b-tree instead of scanning every row.
+- A statement savepoint now stores an undo entry only for pages the statement changes, instead
+  of copying all dirty pages on every statement.
+- Index leaves are patched in place while they have room, instead of being rebuilt cell by cell.
+- The page cache defaults to 512 pages, updates its LRU tick in place and uses direct key
+  deletes for cached and dirty pages.
+
+Point lookup is unchanged because each `step()` still renders the bound values into SQL and
+re-parses the statement. That is a separate API-level optimization, not part of M8.4.
+
 ## CI
 
 `.github/workflows/test.yml` runs `npm ci` and `npm test` on every push and pull request.

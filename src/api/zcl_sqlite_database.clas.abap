@@ -7755,18 +7755,14 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     lo_cursor = NEW zcl_sqlite_cursor(
       io_pager     = mo_pager
       iv_root_page = lv_root_page ).
-    ev_have_max = lo_cursor->first( ).
+* the largest rowid is the rightmost leaf cell, no need to walk the tree
+    ev_have_max = lo_cursor->last( ).
     IF ev_have_max = abap_false.
       ev_max_rowid = 0.
       RETURN.
     ENDIF.
 
-    DO.
-      ev_max_rowid = lo_cursor->rowid( ).
-      IF lo_cursor->next( ) = abap_false.
-        EXIT.
-      ENDIF.
-    ENDDO.
+    ev_max_rowid = lo_cursor->rowid( ).
   ENDMETHOD.
 
   METHOD read_table_rows.
