@@ -151,10 +151,13 @@ npm test
 | `npm run fuzz` | corrupts page bytes in every fixture database and checks that the engine only raises `ZCX_SQLITE_ERROR`, never an uncaught exception |
 | `npm run sqllogictest` | runs the selected SQLite sqllogictest subset against the transpiled engine |
 | `npm run verify` | runs compatibility scenarios through the transpiled engine and verifies the exported databases with sql.js |
+| `npm run large` | opens, reads and appends to a 100 MiB database with one million rows through the table VFS and verifies the result with sql.js |
+| `npm run benchmark:ci` | compares the M8.4 engine workload with the throughput floors in `test/benchmarks/m8_5.json` |
 
 The layers can also be run on their own. `npm run unit` empties `output/` first, so run it
 again after every ABAP change; the result is only as fresh as the last transpile.
-`npm run fuzz`, `npm run sqllogictest` and `npm run verify` read that transpiled output.
+`npm run fuzz`, `npm run integrity`, `npm run sqllogictest`, `npm run verify`,
+`npm run large` and `npm run benchmark:ci` read that transpiled output.
 
 The first `npm run unit` additionally clones open-abap-core and therefore takes longer than
 later runs.
@@ -244,7 +247,23 @@ local machine, but a large regression still fails the build. The current numbers
 every CI run, so the trend is visible in the logs. Set `BENCHMARK_RUNS` to override the number of
 samples.
 
+### M8.6 large-file gate
+
+`npm test` also runs `npm run large`. It generates a 105.8 MiB database with 1,000,000 rows
+using sql.js, loads it into `ZSQLITE_FILES` as 4096-byte blocks, and opens it through
+`ZCL_SQLITE_VFS_TABLE`. The check reads primary keys from the first, middle and last pages of
+the b-tree, scans a ten-row range, appends a row in a transaction, exports the bytes and verifies
+the result with sql.js: `PRAGMA integrity_check`, the row count, the id range and the appended
+payload must all agree.
+
+The limits live in `test/benchmarks/m8_6.json`: 300 seconds for the whole tool, 60 seconds for
+the engine work on the large file and 1.5 GiB peak RSS. They are deliberately loose because the
+transpiler's in-memory SQLite client holds the test database, not the engine's page cache. The
+gate catches a regression in large-file handling, not a few percent of noise; M8.5 measures
+throughput separately.
+
 ## CI
 
 `.github/workflows/test.yml` runs `npm ci` and `npm test` on every push and pull request.
-`npm test` includes the benchmark regression check, so the workflow tracks throughput as well.
+`npm test` includes the large-file gate and the benchmark regression check, so the workflow
+tracks both scale and throughput.
