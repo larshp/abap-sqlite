@@ -189,6 +189,14 @@ CLASS zcl_sqlite_table_scan IMPLEMENTATION.
     ro_row = mo_row.
   ENDMETHOD.
 
+  METHOD zif_sqlite_operator~close.
+    CLEAR mo_table_cursor.
+    CLEAR mo_index_cursor.
+    CLEAR mo_row.
+    CLEAR mt_current_values.
+    mv_started = abap_false.
+  ENDMETHOD.
+
   METHOD first_row.
     CASE ms_plan-kind.
       WHEN zcl_sqlite_planner=>c_rowid.

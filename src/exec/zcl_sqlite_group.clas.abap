@@ -113,6 +113,12 @@ CLASS zcl_sqlite_group IMPLEMENTATION.
     ro_row = mo_row.
   ENDMETHOD.
 
+  METHOD zif_sqlite_operator~close.
+    IF mo_source IS BOUND.
+      mo_source->close( ).
+    ENDIF.
+  ENDMETHOD.
+
   METHOD load_groups.
     DATA lo_row       TYPE REF TO zcl_sqlite_row.
     DATA lo_context   TYPE REF TO zif_sqlite_eval_context.

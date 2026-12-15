@@ -151,7 +151,7 @@ npm test
 | `npm run fuzz` | corrupts page bytes in every fixture database and checks that the engine only raises `ZCX_SQLITE_ERROR`, never an uncaught exception |
 | `npm run sqllogictest` | runs the selected SQLite sqllogictest subset against the transpiled engine |
 | `npm run verify` | runs compatibility scenarios through the transpiled engine and verifies the exported databases with sql.js |
-| `npm run large` | opens, reads and appends to a 100 MiB database with one million rows through the table VFS and verifies the result with sql.js |
+| `npm run large` | opens, reads, sorts and appends to a 100 MiB database with one million rows through the table VFS and verifies the result with sql.js |
 | `npm run benchmark:ci` | compares the M8.4 engine workload with the throughput floors in `test/benchmarks/m8_5.json` |
 
 The layers can also be run on their own. `npm run unit` empties `output/` first, so run it
@@ -249,18 +249,33 @@ samples.
 
 ### M8.6 large-file gate
 
-`npm test` also runs `npm run large`. It generates a 105.8 MiB database with 1,000,000 rows
+`npm test` also runs `npm run large`. It generates an approximately 106 MiB database with 1,000,000 rows
 using sql.js, loads it into `ZSQLITE_FILES` as 4096-byte blocks, and opens it through
 `ZCL_SQLITE_VFS_TABLE`. The check reads primary keys from the first, middle and last pages of
-the b-tree, scans a ten-row range, appends a row in a transaction, exports the bytes and verifies
-the result with sql.js: `PRAGMA integrity_check`, the row count, the id range and the appended
-payload must all agree.
+the b-tree, scans a ten-row range, streams a 6,000-row `ORDER BY` through a prepared statement,
+appends a row in a transaction, exports the bytes and verifies the result with sql.js:
+`PRAGMA integrity_check`, the row count, the id range, the sorted keys and the appended payload
+must all agree. The sort check also confirms that runs spilled to temporary files and that the
+files were removed afterwards.
 
 The limits live in `test/benchmarks/m8_6.json`: 300 seconds for the whole tool, 60 seconds for
 the engine work on the large file and 1.5 GiB peak RSS. They are deliberately loose because the
 transpiler's in-memory SQLite client holds the test database, not the engine's page cache. The
 gate catches a regression in large-file handling, not a few percent of noise; M8.5 measures
 throughput separately.
+
+### M8.7 memory limits
+
+A prepared `SELECT` is opened as a pull operator and stepped one row at a time by
+`ZCL_SQLITE_STATEMENT`, so it does not materialize the full result set before the first row.
+`ZCL_SQLITE_DATABASE=>query` still returns a complete result, but its operators close cleanly
+after materialization.
+
+`ORDER BY` uses an external merge sort when a VFS is available. It keeps at most 5,000 rows in
+memory per run, writes each sorted run to `#sqlite_sort_*` files through the VFS, merges at most
+16 runs at a time and keeps equal keys in their original order through a sequence number. The
+temporary files are deleted when the stream is exhausted, reset or closed, including early
+termination. Without a VFS the sort keeps the previous in-memory behavior.
 
 ## CI
 

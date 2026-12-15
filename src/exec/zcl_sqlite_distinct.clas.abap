@@ -65,6 +65,12 @@ CLASS zcl_sqlite_distinct IMPLEMENTATION.
     ro_row = mo_row.
   ENDMETHOD.
 
+  METHOD zif_sqlite_operator~close.
+    IF mo_source IS BOUND.
+      mo_source->close( ).
+    ENDIF.
+  ENDMETHOD.
+
   METHOD is_duplicate.
     DATA lo_existing TYPE REF TO zcl_sqlite_row.
     DATA lt_existing TYPE zcl_sqlite_row=>ty_cells.

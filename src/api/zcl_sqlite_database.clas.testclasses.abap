@@ -19,6 +19,7 @@ CLASS ltcl_database DEFINITION FINAL FOR TESTING
     METHODS concurrency_table_instances FOR TESTING RAISING zcx_sqlite_error.
     METHODS abap_luw FOR TESTING RAISING zcx_sqlite_error.
     METHODS prepared_select FOR TESTING RAISING zcx_sqlite_error.
+    METHODS streaming_select FOR TESTING RAISING zcx_sqlite_error.
     METHODS prepared_dml FOR TESTING RAISING zcx_sqlite_error.
     METHODS prepared_named FOR TESTING RAISING zcx_sqlite_error.
     METHODS database_api FOR TESTING RAISING zcx_sqlite_error.
@@ -1949,6 +1950,101 @@ CLASS ltcl_database IMPLEMENTATION.
 
     lo_database->close( ).
     lo_vfs->zif_sqlite_vfs~delete( lv_name ).
+  ENDMETHOD.
+
+  METHOD streaming_select.
+    DATA lo_vfs      TYPE REF TO zcl_sqlite_vfs_memory.
+    DATA lo_database TYPE REF TO zcl_sqlite_database.
+    DATA lo_select   TYPE REF TO zif_sqlite_statement.
+    DATA lo_value    TYPE REF TO zcl_sqlite_value.
+    DATA lt_files    TYPE string_table.
+    DATA lv_name     TYPE string.
+    DATA lv_text     TYPE string.
+    DATA lv_sql      TYPE string.
+    DATA lv_id       TYPE i.
+    DATA lv_expected TYPE i.
+    DATA lv_number   TYPE i.
+    DATA lv_found    TYPE abap_bool.
+
+    lv_name = 'm8_7_stream.db'.
+    lo_vfs = NEW zcl_sqlite_vfs_memory( ).
+    lo_database = zcl_sqlite_database=>open(
+      iv_name = lv_name
+      io_vfs  = lo_vfs ).
+    lo_database->execute( 'CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT)' ).
+
+    DO 20 TIMES.
+      lv_id = 21 - sy-index.
+      lv_number = sy-index.
+      IF lv_number < 10.
+        lv_text = |name-0{ lv_number }|.
+      ELSE.
+        lv_text = |name-{ lv_number }|.
+      ENDIF.
+      lv_sql = |INSERT INTO items VALUES ({ lv_id }, '{ lv_text }')|.
+      lo_database->execute( lv_sql ).
+    ENDDO.
+
+    lo_select = lo_database->prepare( 'SELECT id, name FROM items ORDER BY name' ).
+    lv_found = lo_select->step( ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lv_found
+      exp = abap_true
+      msg = 'streaming SELECT returns its first row' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_select->column_count( )
+      exp = 2
+      msg = 'streaming SELECT keeps its column count' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_select->column_name( 1 )
+      exp = 'id'
+      msg = 'streaming SELECT keeps its column name' ).
+    lo_value = lo_select->column_value( 1 ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_value->as_integer( )
+      exp = 20
+      msg = 'streaming SELECT starts at the first sorted row' ).
+
+    lo_select->reset( ).
+    lv_found = lo_select->step( ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lv_found
+      exp = abap_true
+      msg = 'reset reopens the streaming SELECT' ).
+
+    lv_expected = 20.
+    WHILE lv_found = abap_true.
+      lo_value = lo_select->column_value( 1 ).
+      cl_abap_unit_assert=>assert_equals(
+        act = lo_value->as_integer( )
+        exp = lv_expected
+        msg = 'streaming SELECT follows ORDER BY' ).
+      lo_value = lo_select->column_value( 2 ).
+      lv_number = 21 - lv_expected.
+      IF lv_number < 10.
+        lv_text = |name-0{ lv_number }|.
+      ELSE.
+        lv_text = |name-{ lv_number }|.
+      ENDIF.
+      cl_abap_unit_assert=>assert_equals(
+        act = lo_value->as_text( )
+        exp = lv_text
+        msg = 'streaming SELECT follows the sorted text column' ).
+      lv_expected = lv_expected - 1.
+      lv_found = lo_select->step( ).
+    ENDWHILE.
+    cl_abap_unit_assert=>assert_equals(
+      act = lv_expected
+      exp = 0
+      msg = 'streaming SELECT returns every row' ).
+
+    lt_files = lo_vfs->zif_sqlite_vfs~list( ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lines( lt_files )
+      exp = 1
+      msg = 'streaming SELECT leaves no temporary files' ).
+
+    lo_database->close( ).
   ENDMETHOD.
 
   METHOD prepared_dml.

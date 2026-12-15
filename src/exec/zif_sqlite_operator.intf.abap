@@ -13,4 +13,7 @@ INTERFACE zif_sqlite_operator
   METHODS row
     RETURNING VALUE(ro_row) TYPE REF TO zcl_sqlite_row.
 
+* release resources held by this operator and its children
+  METHODS close.
+
 ENDINTERFACE.

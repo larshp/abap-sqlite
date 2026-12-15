@@ -97,6 +97,12 @@ CLASS zcl_sqlite_limit IMPLEMENTATION.
     ro_row = mo_source->row( ).
   ENDMETHOD.
 
+  METHOD zif_sqlite_operator~close.
+    IF mo_source IS BOUND.
+      mo_source->close( ).
+    ENDIF.
+  ENDMETHOD.
+
   METHOD evaluate_count.
     DATA lo_value TYPE REF TO zcl_sqlite_value.
     DATA lv_real  TYPE f.

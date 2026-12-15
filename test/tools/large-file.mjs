@@ -43,6 +43,10 @@ function rssMiB() {
   return sampleRss() / 1024 / 1024;
 }
 
+function sortKey(id) {
+  return `key-${String((id * 7919) % limits.sort_rows).padStart(6, "0")}`;
+}
+
 function makeDatabase(rows, payloadBytes) {
   const database = new SQL.Database();
   try {
@@ -54,11 +58,19 @@ function makeDatabase(rows, payloadBytes) {
       " n INTEGER NOT NULL," +
       " r REAL NOT NULL)",
     );
+    database.run(
+      "CREATE TABLE sortable (" +
+      " id INTEGER PRIMARY KEY," +
+      " sort_key TEXT NOT NULL)",
+    );
 
     const filler = "x".repeat(payloadBytes);
     database.run("BEGIN");
     const insert = database.prepare(
       "INSERT INTO big (id, payload, n, r) VALUES (?, ?, ?, ?)",
+    );
+    const sortInsert = database.prepare(
+      "INSERT INTO sortable (id, sort_key) VALUES (?, ?)",
     );
     try {
       for (let id = 1; id <= rows; id += 1) {
@@ -68,9 +80,13 @@ function makeDatabase(rows, payloadBytes) {
           id % 97,
           id / 7,
         ]);
+        if (id <= limits.sort_rows) {
+          sortInsert.run([id, sortKey(id)]);
+        }
       }
     } finally {
       insert.free();
+      sortInsert.free();
     }
     database.run("COMMIT");
 
@@ -113,8 +129,7 @@ async function loadFile(bytes) {
   }
 }
 
-async function valueOf(cell) {
-  const value = cell.value;
+async function valueOfObject(value) {
   const type = Number((await value.value_type()).get());
   if (type === 0) {
     return null;
@@ -132,6 +147,10 @@ async function valueOf(cell) {
     return (await value.as_blob()).get();
   }
   throw new Error(`unknown SQLite value type ${type}`);
+}
+
+async function valueOf(cell) {
+  return valueOfObject(cell.value);
 }
 
 async function queryRows(database, sql) {
@@ -281,6 +300,63 @@ try {
   );
   assert.equal(missing.length, 0, "lookup past the last row found a row");
 
+  const sortAt = performance.now();
+  const sortStatement = (
+    await database.prepare({
+      iv_sql: "SELECT id, sort_key FROM sortable ORDER BY sort_key",
+      ro_statement: 1,
+    })
+  ).get();
+  let sortCount = 0;
+  let previousKey = null;
+  let sawTemp = false;
+  try {
+    while (
+      abap.compare.eq(
+        await sortStatement.zif_sqlite_statement$step(),
+        abap.builtin.abap_true,
+      )
+    ) {
+      if (sortCount === 0) {
+        sawTemp = (await vfs.zif_sqlite_vfs$list()).value
+          .map((name) => name.get())
+          .some((name) => name.startsWith("#sqlite_sort_"));
+      }
+      const id = await valueOfObject(
+        (
+          await sortStatement.zif_sqlite_statement$column_value({iv_index: 1})
+        ).get(),
+      );
+      const key = await valueOfObject(
+        (
+          await sortStatement.zif_sqlite_statement$column_value({iv_index: 2})
+        ).get(),
+      );
+      assert.equal(key, sortKey(id), "streaming ORDER BY returned the wrong key");
+      if (previousKey !== null) {
+        assert.ok(
+          previousKey < key,
+          "streaming ORDER BY returned keys out of order",
+        );
+      }
+      previousKey = key;
+      sortCount += 1;
+    }
+  } finally {
+    await sortStatement.zif_sqlite_statement$reset();
+  }
+  assert.equal(sortCount, limits.sort_rows, "streaming ORDER BY lost rows");
+  assert.ok(sawTemp, "large ORDER BY did not spill to temporary files");
+  const leftovers = (await vfs.zif_sqlite_vfs$list()).value
+    .map((name) => name.get())
+    .filter((name) => name.startsWith("#sqlite_sort_"));
+  assert.deepEqual(
+    leftovers,
+    [],
+    "streaming ORDER BY left temporary files behind",
+  );
+  const sortSeconds = (performance.now() - sortAt) / 1000;
+
   const appendId = limits.rows + 1;
   await database.begin();
   await database.execute({
@@ -336,6 +412,20 @@ try {
     "sql.js appended payload differs",
   );
 
+  const verifiedSort = sqliteRows(
+    verify,
+    "SELECT id, sort_key FROM sortable ORDER BY sort_key",
+  );
+  assert.equal(verifiedSort.length, limits.sort_rows, "sql.js lost sorted rows");
+  let verifiedPrevious = null;
+  for (const [id, key] of verifiedSort) {
+    assert.equal(key, sortKey(id), "sql.js sorted table has the wrong key");
+    if (verifiedPrevious !== null) {
+      assert.ok(verifiedPrevious < key, "sql.js sorted table is out of order");
+    }
+    verifiedPrevious = key;
+  }
+
   const totalSeconds = (performance.now() - started) / 1000;
   sampleRss();
   const rss = rssMiB();
@@ -347,7 +437,8 @@ try {
   console.log(
     `large-file: generate ${generateSeconds.toFixed(2)} s, ` +
       `load ${loadSeconds.toFixed(2)} s, ` +
-      `engine ${engineSeconds.toFixed(2)} s, ` +
+      `engine ${engineSeconds.toFixed(2)} s ` +
+      `(sort ${sortSeconds.toFixed(2)} s), ` +
       `export/verify ${exportSeconds.toFixed(2)} s`,
   );
   console.log(

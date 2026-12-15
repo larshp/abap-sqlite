@@ -58,6 +58,9 @@ CLASS zcl_sqlite_row_source IMPLEMENTATION.
     ro_row = mo_row.
   ENDMETHOD.
 
+  METHOD zif_sqlite_operator~close.
+  ENDMETHOD.
+
   METHOD build_row.
     DATA ls_column TYPE zcl_sqlite_join=>ty_column.
     DATA lo_value  TYPE REF TO zcl_sqlite_value.

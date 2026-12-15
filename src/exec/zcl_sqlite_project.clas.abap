@@ -70,6 +70,12 @@ CLASS zcl_sqlite_project IMPLEMENTATION.
     ro_row = mo_row.
   ENDMETHOD.
 
+  METHOD zif_sqlite_operator~close.
+    IF mo_source IS BOUND.
+      mo_source->close( ).
+    ENDIF.
+  ENDMETHOD.
+
   METHOD build_row.
     DATA lo_context    TYPE REF TO zif_sqlite_eval_context.
     DATA lo_source_row TYPE REF TO zcl_sqlite_row.

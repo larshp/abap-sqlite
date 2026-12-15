@@ -40,11 +40,14 @@ CLASS zcl_sqlite_statement DEFINITION
     DATA mv_parameter_count  TYPE i.
     DATA mv_executed         TYPE abap_bool.
     DATA mv_current_row      TYPE i.
+    DATA mv_streaming        TYPE abap_bool.
+    DATA mo_operator         TYPE REF TO zif_sqlite_operator.
     DATA mt_parameters       TYPE ty_parameters.
     DATA mt_name_slots       TYPE ty_name_slots.
     DATA mt_bindings         TYPE ty_bindings.
     DATA mt_columns          TYPE zcl_sqlite_database=>ty_column_names.
     DATA mt_rows             TYPE zcl_sqlite_database=>ty_rows.
+    DATA mt_current_values   TYPE zcl_sqlite_record=>ty_values.
 
     METHODS collect_parameters
       IMPORTING iv_sql TYPE string
@@ -69,6 +72,8 @@ CLASS zcl_sqlite_statement DEFINITION
     METHODS check_column
       IMPORTING iv_index TYPE i
       RAISING   zcx_sqlite_error.
+
+    METHODS close_operator.
 
     METHODS statement_returns_rows
       IMPORTING io_statement   TYPE REF TO zcl_sqlite_ast_node
@@ -316,17 +321,51 @@ CLASS zcl_sqlite_statement IMPLEMENTATION.
 
   METHOD zif_sqlite_statement~step.
     DATA rs_result TYPE zcl_sqlite_database=>ty_result.
+    DATA rs_stream TYPE zcl_sqlite_database=>ty_query_stream.
+    DATA lo_row    TYPE REF TO zcl_sqlite_row.
+    DATA lo_error  TYPE REF TO zcx_sqlite_error.
+    DATA lv_found  TYPE abap_bool.
 
     IF mv_is_query = abap_true.
       IF mv_executed = abap_false.
-        rs_result = mo_database->query( render_sql( ) ).
-        mt_columns = rs_result-columns.
-        mt_rows = rs_result-rows.
+        rs_stream = mo_database->open_query( render_sql( ) ).
+        IF rs_stream-operator IS BOUND.
+          mt_columns = rs_stream-columns.
+          mo_operator = rs_stream-operator.
+          mv_streaming = abap_true.
+        ELSE.
+          rs_result = mo_database->query( render_sql( ) ).
+          mt_columns = rs_result-columns.
+          mt_rows = rs_result-rows.
+          mv_streaming = abap_false.
+        ENDIF.
         mv_executed = abap_true.
         mv_current_row = 0.
       ENDIF.
 
-      IF mv_current_row < lines( mt_rows ).
+      IF mv_streaming = abap_true.
+        IF mo_operator IS BOUND.
+          TRY.
+              lv_found = mo_database->next_query( mo_operator ).
+            CATCH zcx_sqlite_error INTO lo_error.
+              close_operator( ).
+              RAISE EXCEPTION lo_error.
+          ENDTRY.
+          IF lv_found = abap_true.
+            lo_row = mo_operator->row( ).
+            mt_current_values = lo_row->values( ).
+            mv_current_row = 1.
+            rv_found = abap_true.
+          ELSE.
+            CLEAR mt_current_values.
+            mv_current_row = 0.
+            close_operator( ).
+          ENDIF.
+        ELSE.
+          CLEAR mt_current_values.
+          mv_current_row = 0.
+        ENDIF.
+      ELSEIF mv_current_row < lines( mt_rows ).
         mv_current_row = mv_current_row + 1.
         rv_found = abap_true.
       ENDIF.
@@ -335,6 +374,14 @@ CLASS zcl_sqlite_statement IMPLEMENTATION.
       mv_executed = abap_true.
 
     ENDIF.
+  ENDMETHOD.
+
+  METHOD close_operator.
+    IF mo_operator IS BOUND.
+      mo_operator->close( ).
+      CLEAR mo_operator.
+    ENDIF.
+    CLEAR mt_current_values.
   ENDMETHOD.
 
   METHOD zif_sqlite_statement~column_count.
@@ -352,6 +399,22 @@ CLASS zcl_sqlite_statement IMPLEMENTATION.
 
   METHOD current_value.
     DATA ls_row TYPE zcl_sqlite_database=>ty_row.
+
+    IF mv_streaming = abap_true.
+      IF mv_current_row = 0.
+        RAISE EXCEPTION TYPE zcx_sqlite_error
+          EXPORTING
+            iv_code    = zcx_sqlite_error=>sqlite_misuse
+            iv_message = 'statement has no current row'.
+      ENDIF.
+
+      check_column( iv_index ).
+      READ TABLE mt_current_values INTO ro_value INDEX iv_index.
+      IF ro_value IS NOT BOUND.
+        ro_value = zcl_sqlite_value=>null( ).
+      ENDIF.
+      RETURN.
+    ENDIF.
 
     IF mv_current_row = 0 OR mv_current_row > lines( mt_rows ).
       RAISE EXCEPTION TYPE zcx_sqlite_error
@@ -386,10 +449,13 @@ CLASS zcl_sqlite_statement IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_sqlite_statement~reset.
+    close_operator( ).
     CLEAR mv_executed.
     CLEAR mv_current_row.
+    CLEAR mv_streaming.
     CLEAR mt_columns.
     CLEAR mt_rows.
+    CLEAR mt_current_values.
   ENDMETHOD.
 
 ENDCLASS.

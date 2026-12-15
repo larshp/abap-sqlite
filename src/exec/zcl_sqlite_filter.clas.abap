@@ -55,4 +55,10 @@ CLASS zcl_sqlite_filter IMPLEMENTATION.
     ro_row = mo_source->row( ).
   ENDMETHOD.
 
+  METHOD zif_sqlite_operator~close.
+    IF mo_source IS BOUND.
+      mo_source->close( ).
+    ENDIF.
+  ENDMETHOD.
+
 ENDCLASS.

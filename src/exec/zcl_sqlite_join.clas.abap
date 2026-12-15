@@ -138,6 +138,15 @@ CLASS zcl_sqlite_join IMPLEMENTATION.
     ro_row = mo_row.
   ENDMETHOD.
 
+  METHOD zif_sqlite_operator~close.
+    IF mo_left IS BOUND.
+      mo_left->close( ).
+    ENDIF.
+    IF mo_right IS BOUND.
+      mo_right->close( ).
+    ENDIF.
+  ENDMETHOD.
+
   METHOD load_right.
     CLEAR mt_right_rows.
 

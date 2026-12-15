@@ -1,7 +1,8 @@
 {
-  "description": "M8.6 large-file gate. A 100 MiB, one-million-row database is generated with sql.js, loaded into ZSQLITE_FILES as 4096 byte blocks, opened through the table VFS, read by primary key, appended to, exported and verified with sql.js. The limits are deliberately loose; they catch a large regression, not a few percent of noise.",
+  "description": "M8.6/M8.7 large-file gate. A 100 MiB, one-million-row database is generated with sql.js, loaded into ZSQLITE_FILES as 4096 byte blocks, opened through the table VFS, read by primary key, appended to, exported and verified with sql.js. A 6,000-row sortable table is streamed through a prepared ORDER BY statement and checked for temporary-file cleanup. The limits are deliberately loose; they catch a large regression, not a few percent of noise.",
   "rows": 1000000,
   "payload_bytes": 76,
+  "sort_rows": 6000,
   "minimum_bytes": 104857600,
   "maximum_total_seconds": 300,
   "maximum_engine_seconds": 60,

@@ -14,6 +14,11 @@ CLASS zcl_sqlite_database DEFINITION
     TYPES ty_column_names TYPE zif_sqlite_subquery_runner=>ty_column_names.
     TYPES ty_result TYPE zif_sqlite_subquery_runner=>ty_result.
 
+    TYPES: BEGIN OF ty_query_stream,
+             columns  TYPE ty_column_names,
+             operator TYPE REF TO zif_sqlite_operator,
+           END OF ty_query_stream.
+
     CLASS-METHODS open
       IMPORTING iv_name            TYPE string
                 io_vfs             TYPE REF TO zif_sqlite_vfs OPTIONAL
@@ -26,6 +31,17 @@ CLASS zcl_sqlite_database DEFINITION
     METHODS query
       IMPORTING iv_sql           TYPE string
       RETURNING VALUE(rs_result) TYPE ty_result
+      RAISING   zcx_sqlite_error.
+
+* open a SELECT as a pull operator; the caller steps it with next_query( )
+    METHODS open_query
+      IMPORTING iv_sql           TYPE string
+      RETURNING VALUE(rs_stream) TYPE ty_query_stream
+      RAISING   zcx_sqlite_error.
+
+    METHODS next_query
+      IMPORTING io_operator     TYPE REF TO zif_sqlite_operator
+      RETURNING VALUE(rv_found) TYPE abap_bool
       RAISING   zcx_sqlite_error.
 
 * prepare one statement; parameters can be bound before step( )
@@ -83,6 +99,7 @@ CLASS zcl_sqlite_database DEFINITION
 
     METHODS constructor
       IMPORTING io_file   TYPE REF TO zif_sqlite_file
+                io_vfs    TYPE REF TO zif_sqlite_vfs
                 io_pager  TYPE REF TO zcl_sqlite_pager
                 io_schema TYPE REF TO zcl_sqlite_schema.
 
@@ -98,6 +115,12 @@ CLASS zcl_sqlite_database DEFINITION
              operator TYPE REF TO zif_sqlite_operator,
              columns  TYPE ty_from_columns,
            END OF ty_from_plan.
+
+    TYPES: BEGIN OF ty_select_plan,
+             columns       TYPE zcl_sqlite_project=>ty_columns,
+             visible_count TYPE i,
+             operator      TYPE REF TO zif_sqlite_operator,
+           END OF ty_select_plan.
 
     TYPES: BEGIN OF ty_insert_column,
              column       TYPE zcl_sqlite_schema=>ty_column,
@@ -186,6 +209,7 @@ CLASS zcl_sqlite_database DEFINITION
     CONSTANTS c_max_rowid TYPE int8 VALUE '9223372036854775807'.
 
     DATA mo_file   TYPE REF TO zif_sqlite_file.
+    DATA mo_vfs    TYPE REF TO zif_sqlite_vfs.
     DATA mo_pager  TYPE REF TO zcl_sqlite_pager.
     DATA mo_schema TYPE REF TO zcl_sqlite_schema.
     DATA mt_view_stack TYPE zcl_sqlite_ast_node=>ty_names.
@@ -211,6 +235,12 @@ CLASS zcl_sqlite_database DEFINITION
       IMPORTING io_select        TYPE REF TO zcl_sqlite_ast_select
                 io_outer         TYPE REF TO zif_sqlite_eval_context OPTIONAL
       RETURNING VALUE(rs_result) TYPE ty_result
+      RAISING   zcx_sqlite_error.
+
+    METHODS build_select_plan
+      IMPORTING io_select      TYPE REF TO zcl_sqlite_ast_select
+                io_outer       TYPE REF TO zif_sqlite_eval_context OPTIONAL
+      RETURNING VALUE(rs_plan) TYPE ty_select_plan
       RAISING   zcx_sqlite_error.
 
     METHODS query_any
@@ -1270,12 +1300,14 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
 
     ro_database = NEW zcl_sqlite_database(
       io_file   = lo_file
+      io_vfs    = lo_vfs
       io_pager  = lo_pager
       io_schema = lo_schema ).
   ENDMETHOD.
 
   METHOD constructor.
     mo_file = io_file.
+    mo_vfs = io_vfs.
     mo_pager = io_pager.
     mo_schema = io_schema.
   ENDMETHOD.
@@ -1317,6 +1349,7 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
       mo_file->close( ).
     ENDIF.
     CLEAR mo_file.
+    CLEAR mo_vfs.
     CLEAR mo_pager.
     CLEAR mo_schema.
     CLEAR mv_last_insert_rowid.
@@ -1410,6 +1443,60 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     rs_result = execute_statement(
       is_statement = ls_statement
       iv_sql       = iv_sql ).
+  ENDMETHOD.
+
+  METHOD open_query.
+    DATA lo_statement TYPE REF TO zcl_sqlite_ast_node.
+    DATA lo_select    TYPE REF TO zcl_sqlite_ast_select.
+    DATA lo_previous  TYPE REF TO zif_sqlite_subquery_runner.
+    DATA lo_error     TYPE REF TO zcx_sqlite_error.
+    DATA ls_plan      TYPE ty_select_plan.
+    DATA ls_column    TYPE zcl_sqlite_project=>ty_column.
+
+    check_open( ).
+    refresh_external( ).
+    lo_statement = zcl_sqlite_parser=>parse_statement( iv_sql ).
+    IF lo_statement IS NOT INSTANCE OF zcl_sqlite_ast_select.
+      RETURN.
+    ENDIF.
+
+    lo_select ?= lo_statement.
+    ls_plan = build_select_plan( lo_select ).
+    IF ls_plan-operator IS NOT BOUND.
+      RETURN.
+    ENDIF.
+
+    lo_previous = zcl_sqlite_expr_eval=>get_subquery_runner( ).
+    zcl_sqlite_expr_eval=>set_subquery_runner( me ).
+    TRY.
+        ls_plan-operator->open( ).
+      CATCH zcx_sqlite_error INTO lo_error.
+        ls_plan-operator->close( ).
+        zcl_sqlite_expr_eval=>set_subquery_runner( lo_previous ).
+        RAISE EXCEPTION lo_error.
+    ENDTRY.
+    zcl_sqlite_expr_eval=>set_subquery_runner( lo_previous ).
+
+    LOOP AT ls_plan-columns INTO ls_column FROM 1 TO ls_plan-visible_count.
+      APPEND ls_column-name TO rs_stream-columns.
+    ENDLOOP.
+    rs_stream-operator = ls_plan-operator.
+  ENDMETHOD.
+
+  METHOD next_query.
+    DATA lo_previous TYPE REF TO zif_sqlite_subquery_runner.
+    DATA lo_error    TYPE REF TO zcx_sqlite_error.
+
+    lo_previous = zcl_sqlite_expr_eval=>get_subquery_runner( ).
+    zcl_sqlite_expr_eval=>set_subquery_runner( me ).
+    TRY.
+        rv_found = io_operator->next( ).
+      CATCH zcx_sqlite_error INTO lo_error.
+        io_operator->close( ).
+        zcl_sqlite_expr_eval=>set_subquery_runner( lo_previous ).
+        RAISE EXCEPTION lo_error.
+    ENDTRY.
+    zcl_sqlite_expr_eval=>set_subquery_runner( lo_previous ).
   ENDMETHOD.
 
   METHOD zif_sqlite_subquery_runner~run.
@@ -2308,12 +2395,49 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD query_select_internal.
+    DATA lo_row           TYPE REF TO zcl_sqlite_row.
+    DATA lo_cell_value    TYPE REF TO zcl_sqlite_value.
+    DATA lo_error         TYPE REF TO zcx_sqlite_error.
+    DATA ls_plan          TYPE ty_select_plan.
+    DATA ls_project_column TYPE zcl_sqlite_project=>ty_column.
+    DATA lt_result_row    TYPE ty_row.
+    DATA lt_values        TYPE zcl_sqlite_record=>ty_values.
+
+    ls_plan = build_select_plan(
+      io_select = io_select
+      io_outer  = io_outer ).
+    IF ls_plan-operator IS NOT BOUND.
+      RETURN.
+    ENDIF.
+
+    TRY.
+        ls_plan-operator->open( ).
+        WHILE ls_plan-operator->next( ) = abap_true.
+          lo_row = ls_plan-operator->row( ).
+          lt_values = lo_row->values( ).
+          CLEAR lt_result_row.
+          LOOP AT lt_values INTO lo_cell_value FROM 1 TO ls_plan-visible_count.
+            APPEND lo_cell_value TO lt_result_row.
+          ENDLOOP.
+          APPEND lt_result_row TO rs_result-rows.
+        ENDWHILE.
+        ls_plan-operator->close( ).
+      CATCH zcx_sqlite_error INTO lo_error.
+        ls_plan-operator->close( ).
+        RAISE EXCEPTION lo_error.
+    ENDTRY.
+
+    LOOP AT ls_plan-columns INTO ls_project_column FROM 1 TO ls_plan-visible_count.
+      APPEND ls_project_column-name TO rs_result-columns.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD build_select_plan.
     DATA lo_select          TYPE REF TO zcl_sqlite_ast_select.
     DATA lo_where           TYPE REF TO zcl_sqlite_ast_node.
     DATA lo_having          TYPE REF TO zcl_sqlite_ast_node.
     DATA lo_operator        TYPE REF TO zif_sqlite_operator.
     DATA lo_planner         TYPE REF TO zcl_sqlite_planner.
-    DATA lo_row             TYPE REF TO zcl_sqlite_row.
     DATA lt_from            TYPE zcl_sqlite_ast_select=>ty_from.
     DATA lt_result_columns  TYPE zcl_sqlite_ast_select=>ty_columns.
     DATA lt_project_columns TYPE zcl_sqlite_project=>ty_columns.
@@ -2323,9 +2447,6 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     DATA ls_project_column  TYPE zcl_sqlite_project=>ty_column.
     DATA ls_from_plan       TYPE ty_from_plan.
     DATA lt_order_terms     TYPE zcl_sqlite_sort=>ty_terms.
-    DATA lt_result_row      TYPE ty_row.
-    DATA lt_values          TYPE zcl_sqlite_record=>ty_values.
-    DATA lo_cell_value      TYPE REF TO zcl_sqlite_value.
     DATA lv_visible_count   TYPE i.
     DATA lv_aggregate       TYPE abap_bool.
 
@@ -2412,7 +2533,8 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     IF lines( lt_order_terms ) > 0.
       lo_operator = NEW zcl_sqlite_sort(
         io_source = lo_operator
-        it_terms  = lt_order_terms ).
+        it_terms  = lt_order_terms
+        io_vfs    = mo_vfs ).
     ENDIF.
     IF lo_select->get_limit( ) IS BOUND OR lo_select->get_offset( ) IS BOUND.
       lo_operator = NEW zcl_sqlite_limit(
@@ -2421,20 +2543,9 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
         io_offset = lo_select->get_offset( ) ).
     ENDIF.
 
-    lo_operator->open( ).
-    WHILE lo_operator->next( ) = abap_true.
-      lo_row = lo_operator->row( ).
-      lt_values = lo_row->values( ).
-      CLEAR lt_result_row.
-      LOOP AT lt_values INTO lo_cell_value FROM 1 TO lv_visible_count.
-        APPEND lo_cell_value TO lt_result_row.
-      ENDLOOP.
-      APPEND lt_result_row TO rs_result-rows.
-    ENDWHILE.
-
-    LOOP AT lt_project_columns INTO ls_project_column FROM 1 TO lv_visible_count.
-      APPEND ls_project_column-name TO rs_result-columns.
-    ENDLOOP.
+    rs_plan-columns = lt_project_columns.
+    rs_plan-visible_count = lv_visible_count.
+    rs_plan-operator = lo_operator.
   ENDMETHOD.
 
   METHOD execute.
