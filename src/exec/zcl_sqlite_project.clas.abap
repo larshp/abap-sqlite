@@ -52,18 +52,21 @@ CLASS zcl_sqlite_project IMPLEMENTATION.
     IF mo_source IS BOUND.
       IF mo_source->next( ) = abap_false.
         CLEAR mo_row.
-        RETURN abap_false.
+        rv_found = abap_false.
+        RETURN.
       ENDIF.
     ELSE.
       IF mv_emitted = abap_true.
         CLEAR mo_row.
-        RETURN abap_false.
+        rv_found = abap_false.
+        RETURN.
       ENDIF.
       mv_emitted = abap_true.
     ENDIF.
 
     build_row( ).
-    RETURN abap_true.
+    rv_found = abap_true.
+
   ENDMETHOD.
 
   METHOD zif_sqlite_operator~row.

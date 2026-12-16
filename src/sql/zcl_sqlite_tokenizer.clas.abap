@@ -285,7 +285,7 @@ CLASS zcl_sqlite_tokenizer IMPLEMENTATION.
     lv_upper = to_upper( iv_word ).
     READ TABLE gt_keywords TRANSPORTING NO FIELDS
       WITH KEY table_line = lv_upper.
-    rv_is_keyword = boolc( sy-subrc = 0 ).
+    rv_is_keyword = xsdbool( sy-subrc = 0 ).
   ENDMETHOD.
 
   METHOD scan.

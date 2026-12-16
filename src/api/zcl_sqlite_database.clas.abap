@@ -1651,7 +1651,7 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     ENDIF.
 
     rs_result-columns = rs_left-columns.
-    lv_distinct = boolc( io_compound->is_all( ) = abap_false ).
+    lv_distinct = xsdbool( io_compound->is_all( ) = abap_false ).
     lv_auto_sort = lv_distinct.
 
     CASE io_compound->get_operator( ).
@@ -2133,7 +2133,7 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
 
     IF io_item IS INSTANCE OF zcl_sqlite_ast_table_ref.
       lo_table_ref ?= io_item.
-      rv_found = boolc(
+      rv_found = xsdbool(
         to_upper( lo_table_ref->get_name( ) ) = to_upper( iv_name ) ).
     ELSEIF io_item IS INSTANCE OF zcl_sqlite_ast_join.
       lo_join ?= io_item.
@@ -2728,7 +2728,7 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     lv_sql = |INSERT INTO { iv_table_name } ({ lv_columns }) VALUES ({ lv_values })|.
     lo_statement = prepare( lv_sql ).
 
-    lv_started = boolc( mv_in_transaction = abap_false ).
+    lv_started = xsdbool( mv_in_transaction = abap_false ).
     IF lv_started = abap_true.
       begin( ).
     ENDIF.
@@ -2973,7 +2973,7 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     ELSEIF is_statement-delete IS BOUND.
       lv_count = lines( is_statement-delete->get_returning( ) ).
     ENDIF.
-    rv_has = boolc( lv_count > 0 ).
+    rv_has = xsdbool( lv_count > 0 ).
   ENDMETHOD.
 
   METHOD execute_statement.
@@ -3622,7 +3622,7 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
         rv_enabled = abap_false.
       WHEN OTHERS.
         lv_integer = pragma_integer( iv_value ).
-        rv_enabled = boolc( lv_integer > 0 ).
+        rv_enabled = xsdbool( lv_integer > 0 ).
     ENDCASE.
   ENDMETHOD.
 
@@ -3635,7 +3635,7 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD pragma_schema_empty.
-    rv_empty = boolc(
+    rv_empty = xsdbool(
       lines( mo_schema->tables( ) ) = 0
       AND lines( mo_schema->views( ) ) = 0
       AND lines( mo_schema->indexes( ) ) = 0 ).
@@ -5545,7 +5545,7 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
           es_result    = es_result ).
     ENDIF.
 
-    lv_conflict_mode = boolc( io_statement->get_conflict( ) IS NOT INITIAL
+    lv_conflict_mode = xsdbool( io_statement->get_conflict( ) IS NOT INITIAL
                               OR lines( lt_upserts ) > 0
                               OR ls_table-without_rowid = abap_true ).
 
@@ -6641,6 +6641,7 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     DATA lo_value TYPE REF TO zcl_sqlite_value.
     DATA lv_found TYPE abap_bool.
     DATA lv_has_null TYPE abap_bool.
+    DATA lv_child_column TYPE string.
 
     IF mv_foreign_keys = abap_false
         OR lines( is_table-foreign_keys ) = 0.
@@ -6649,7 +6650,7 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
 
     LOOP AT is_table-foreign_keys INTO ls_foreign_key.
       CLEAR: lt_child_values, lv_has_null.
-      LOOP AT ls_foreign_key-from_columns INTO DATA(lv_child_column).
+      LOOP AT ls_foreign_key-from_columns INTO lv_child_column.
         lo_value = foreign_key_value(
           is_table  = is_table
           iv_name   = lv_child_column
@@ -6970,11 +6971,12 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
   METHOD foreign_key_columns_unique.
     DATA ls_index TYPE zcl_sqlite_schema=>ty_index.
     DATA lv_found TYPE abap_bool.
+    DATA lv_name TYPE string.
 
     IF lines( is_parent-pk_columns ) = lines( it_columns )
         AND lines( it_columns ) > 0.
       lv_found = abap_true.
-      LOOP AT it_columns INTO DATA(lv_name).
+      LOOP AT it_columns INTO lv_name.
         IF foreign_key_name_in_list(
              it_names = is_parent-pk_columns
              iv_name  = lv_name ) = abap_false.
@@ -7011,7 +7013,9 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD foreign_key_name_in_list.
-    LOOP AT it_names INTO DATA(lv_name).
+    DATA lv_name TYPE string.
+
+    LOOP AT it_names INTO lv_name.
       IF to_upper( lv_name ) = to_upper( iv_name ).
         rv_found = abap_true.
         RETURN.
@@ -7020,7 +7024,9 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD foreign_key_index_has_column.
-    LOOP AT is_index-columns INTO DATA(ls_column).
+    DATA ls_column TYPE zcl_sqlite_schema=>ty_index_column.
+
+    LOOP AT is_index-columns INTO ls_column.
       IF to_upper( ls_column-name ) = to_upper( iv_name ).
         rv_found = abap_true.
         RETURN.
@@ -7070,6 +7076,8 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     DATA lo_parent TYPE REF TO zcl_sqlite_value.
     DATA lv_index TYPE i.
     DATA lv_collation TYPE string.
+    DATA lv_child_column TYPE string.
+    DATA lv_parent_column TYPE string.
 
     IF lines( is_foreign_key-from_columns ) <> lines( it_parent_values )
         OR lines( it_parent_columns ) <> lines( it_parent_values ).
@@ -7077,8 +7085,8 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     ENDIF.
 
     lv_index = 1.
-    LOOP AT is_foreign_key-from_columns INTO DATA(lv_child_column).
-      READ TABLE it_parent_columns INTO DATA(lv_parent_column) INDEX lv_index.
+    LOOP AT is_foreign_key-from_columns INTO lv_child_column.
+      READ TABLE it_parent_columns INTO lv_parent_column INDEX lv_index.
       READ TABLE it_parent_values INTO lo_parent INDEX lv_index.
       IF sy-subrc <> 0.
         RETURN.
@@ -7118,7 +7126,9 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD foreign_key_column.
-    LOOP AT is_table-columns INTO DATA(ls_column).
+    DATA ls_column TYPE zcl_sqlite_schema=>ty_column.
+
+    LOOP AT is_table-columns INTO ls_column.
       IF to_upper( ls_column-name ) = to_upper( iv_name ).
         rs_column = ls_column.
         RETURN.
@@ -7130,6 +7140,9 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     DATA lv_index TYPE i.
     DATA lv_collation TYPE string.
     DATA ls_column TYPE zcl_sqlite_schema=>ty_column.
+    DATA lv_name TYPE string.
+    DATA lo_old TYPE REF TO zcl_sqlite_value.
+    DATA lo_new TYPE REF TO zcl_sqlite_value.
 
     IF lines( it_columns ) <> lines( it_old_values )
         OR lines( it_columns ) <> lines( it_new_values ).
@@ -7137,9 +7150,9 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     ENDIF.
 
     lv_index = 1.
-    LOOP AT it_columns INTO DATA(lv_name).
-      READ TABLE it_old_values INTO DATA(lo_old) INDEX lv_index.
-      READ TABLE it_new_values INTO DATA(lo_new) INDEX lv_index.
+    LOOP AT it_columns INTO lv_name.
+      READ TABLE it_old_values INTO lo_old INDEX lv_index.
+      READ TABLE it_new_values INTO lo_new INDEX lv_index.
       ls_column = foreign_key_column(
         is_table = is_parent
         iv_name  = lv_name ).
@@ -7225,6 +7238,7 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     DATA lv_index TYPE i.
     DATA lv_row_index TYPE i.
     DATA lo_context TYPE REF TO zcl_sqlite_row.
+    DATA lv_child_column TYPE string.
 
     lt_rows = read_table_rows( is_child ).
     LOOP AT lt_rows INTO ls_row.
@@ -7242,7 +7256,7 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
       APPEND ls_row TO lt_old_rows.
       lt_new_values = ls_row-values.
       lv_index = 1.
-      LOOP AT is_foreign_key-from_columns INTO DATA(lv_child_column).
+      LOOP AT is_foreign_key-from_columns INTO lv_child_column.
         ls_column = foreign_key_column(
           is_table = is_child
           iv_name  = lv_child_column ).
@@ -7315,11 +7329,12 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     DATA lt_kept TYPE ty_memory_rows.
     DATA lt_deleted TYPE ty_memory_rows.
     DATA lv_delete TYPE abap_bool.
+    DATA ls_delete TYPE ty_memory_row.
 
     lt_rows = read_table_rows( is_child ).
     LOOP AT lt_rows INTO ls_row.
       lv_delete = abap_false.
-      LOOP AT it_rows INTO DATA(ls_delete).
+      LOOP AT it_rows INTO ls_delete.
         IF ls_delete-rowid = ls_row-rowid.
           lv_delete = abap_true.
           EXIT.
@@ -7406,8 +7421,9 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
   METHOD check_row.
     DATA ls_check TYPE zcl_sqlite_schema=>ty_check.
     DATA lo_value TYPE REF TO zcl_sqlite_value.
+    DATA ls_column TYPE zcl_sqlite_schema=>ty_column.
 
-    LOOP AT is_table-columns INTO DATA(ls_column).
+    LOOP AT is_table-columns INTO ls_column.
       LOOP AT ls_column-checks INTO ls_check.
         lo_value = zcl_sqlite_expr_eval=>evaluate(
           io_expression = ls_check-expression

@@ -46,12 +46,14 @@ CLASS zcl_sqlite_row_source IMPLEMENTATION.
     mv_index = mv_index + 1.
     IF mv_index > lines( mt_rows ).
       CLEAR mo_row.
-      RETURN abap_false.
+      rv_found = abap_false.
+      RETURN.
     ENDIF.
 
     READ TABLE mt_rows INTO lt_values INDEX mv_index.
     mo_row = build_row( lt_values ).
-    RETURN abap_true.
+    rv_found = abap_true.
+
   ENDMETHOD.
 
   METHOD zif_sqlite_operator~row.

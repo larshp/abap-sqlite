@@ -448,9 +448,9 @@ CLASS zcl_sqlite_group_context IMPLEMENTATION.
 
   METHOD add_overflow.
     IF iv_right > 0.
-      rv_overflow = boolc( iv_left > c_max_integer - iv_right ).
+      rv_overflow = xsdbool( iv_left > c_max_integer - iv_right ).
     ELSEIF iv_right < 0.
-      rv_overflow = boolc( iv_left < c_min_integer - iv_right ).
+      rv_overflow = xsdbool( iv_left < c_min_integer - iv_right ).
     ELSE.
       rv_overflow = abap_false.
     ENDIF.

@@ -124,7 +124,7 @@ CLASS zcl_sqlite_vfs_memory IMPLEMENTATION.
 
   METHOD zif_sqlite_vfs~exists.
     READ TABLE mt_files TRANSPORTING NO FIELDS WITH KEY name = iv_name.
-    rv_exists = boolc( sy-subrc = 0 ).
+    rv_exists = xsdbool( sy-subrc = 0 ).
   ENDMETHOD.
 
   METHOD zif_sqlite_vfs~delete.

@@ -599,7 +599,7 @@ CLASS zcl_sqlite_planner IMPLEMENTATION.
       IF is_rowid_column(
           is_table  = is_table
           iv_column = iv_column ) = abap_true.
-        rv_match = boolc( lv_type = zcl_sqlite_value=>c_integer
+        rv_match = xsdbool( lv_type = zcl_sqlite_value=>c_integer
                        OR lv_type = zcl_sqlite_value=>c_real ).
       ENDIF.
       RETURN.
@@ -607,14 +607,14 @@ CLASS zcl_sqlite_planner IMPLEMENTATION.
 
     CASE ls_column-affinity.
       WHEN zcl_sqlite_schema=>c_affinity_text.
-        rv_match = boolc( lv_type = zcl_sqlite_value=>c_text ).
+        rv_match = xsdbool( lv_type = zcl_sqlite_value=>c_text ).
       WHEN zcl_sqlite_schema=>c_affinity_integer
           OR zcl_sqlite_schema=>c_affinity_real
           OR zcl_sqlite_schema=>c_affinity_numeric.
-        rv_match = boolc( lv_type = zcl_sqlite_value=>c_integer
+        rv_match = xsdbool( lv_type = zcl_sqlite_value=>c_integer
                        OR lv_type = zcl_sqlite_value=>c_real ).
       WHEN OTHERS.
-        rv_match = boolc( lv_type = zcl_sqlite_value=>c_integer
+        rv_match = xsdbool( lv_type = zcl_sqlite_value=>c_integer
                        OR lv_type = zcl_sqlite_value=>c_real
                        OR lv_type = zcl_sqlite_value=>c_text
                        OR lv_type = zcl_sqlite_value=>c_blob ).
@@ -1134,7 +1134,7 @@ CLASS zcl_sqlite_planner IMPLEMENTATION.
     ls_column = find_column(
       is_table = ls_table
       iv_name  = ls_index-name ).
-    rv_text = boolc( ls_column-affinity = zcl_sqlite_schema=>c_affinity_text ).
+    rv_text = xsdbool( ls_column-affinity = zcl_sqlite_schema=>c_affinity_text ).
   ENDMETHOD.
 
   METHOD append_condition.

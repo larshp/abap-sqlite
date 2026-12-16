@@ -197,18 +197,21 @@ CLASS zcl_sqlite_sort IMPLEMENTATION.
     DATA ls_row TYPE ty_sort_row.
 
     IF mv_external = abap_true.
-      RETURN next_merged( ).
+      rv_found = next_merged( ).
+      RETURN.
     ENDIF.
 
     IF mv_index > lines( mt_rows ).
       CLEAR mo_row.
-      RETURN abap_false.
+      rv_found = abap_false.
+      RETURN.
     ENDIF.
 
     READ TABLE mt_rows INTO ls_row INDEX mv_index.
     mo_row = ls_row-row.
     mv_index = mv_index + 1.
-    RETURN abap_true.
+    rv_found = abap_true.
+
   ENDMETHOD.
 
   METHOD zif_sqlite_operator~row.
@@ -740,7 +743,8 @@ CLASS zcl_sqlite_sort IMPLEMENTATION.
     IF lv_min = 0.
       cleanup( ).
       CLEAR mo_row.
-      RETURN abap_false.
+      rv_found = abap_false.
+      RETURN.
     ENDIF.
 
     READ TABLE mt_merge ASSIGNING <ls_entry> INDEX lv_min.
@@ -751,7 +755,8 @@ CLASS zcl_sqlite_sort IMPLEMENTATION.
         es_row   = <ls_entry>-row
       CHANGING
         cs_run   = <ls_entry>-run ).
-    RETURN abap_true.
+    rv_found = abap_true.
+
   ENDMETHOD.
 
   METHOD read_record.

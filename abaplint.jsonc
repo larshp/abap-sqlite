@@ -135,7 +135,7 @@
     "many_parentheses": true,
     "if_in_if": true,
     "in_statement_indentation": true,
-    "downport": true,
+    "downport": false,
     "empty_line_in_statement": true,
     "empty_structure": true,
     "exit_or_check": true,

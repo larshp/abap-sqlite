@@ -147,6 +147,7 @@ npm test
 | Command | What it does |
 |---------|--------------|
 | `npm run lint` | abaplint with the rule set in `abaplint.jsonc`, using open-abap syntax |
+| `npm run lint:750` | abaplint with the same rule set in `abaplint-v750.jsonc`, checking ABAP 7.50 syntax |
 | `npm run unit` | transpiles `src/` and `test/abap/` to JavaScript in `output/` and runs the ABAP Unit tests on Node |
 | `npm run fuzz` | corrupts page bytes in every fixture database and checks that the engine only raises `ZCX_SQLITE_ERROR`, never an uncaught exception |
 | `npm run sqllogictest` | runs the selected SQLite sqllogictest subset against the transpiled engine |
@@ -161,6 +162,10 @@ again after every ABAP change; the result is only as fresh as the last transpile
 
 The first `npm run unit` additionally clones open-abap-core and therefore takes longer than
 later runs.
+
+The source targets ABAP 7.50 syntax while remaining transpilable by open-abap, so
+both lint configurations are part of `npm test`. Downporting below 7.50 is out
+of scope, so the `downport` rule is disabled in both profiles.
 
 ### Where the unit tests live
 

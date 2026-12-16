@@ -381,7 +381,7 @@ CLASS ltcl_btree_writer IMPLEMENTATION.
       msg = 'insert takes the beginning of the freeblock' ).
 
     READ TABLE ls_page-freeblocks INTO ls_freeblock INDEX 1.
-    lv_after_cell = boolc( ls_freeblock-offset > lv_block ).
+    lv_after_cell = xsdbool( ls_freeblock-offset > lv_block ).
     cl_abap_unit_assert=>assert_equals(
       act = lv_after_cell
       exp = abap_true
@@ -644,7 +644,7 @@ CLASS ltcl_btree_writer IMPLEMENTATION.
 
     lv_freelist = ls_database-pager->freelist_count( ).
     cl_abap_unit_assert=>assert_equals(
-      act = boolc( lv_freelist > 0 )
+      act = xsdbool( lv_freelist > 0 )
       exp = abap_true
       msg = 'deleting rows should free b-tree pages' ).
     ls_database-pager->commit( ).
@@ -759,7 +759,7 @@ CLASS ltcl_btree_writer IMPLEMENTATION.
 
     lv_freelist_after = ls_database-pager->freelist_count( ).
     cl_abap_unit_assert=>assert_equals(
-      act = boolc( lv_freelist_after > lv_freelist_before )
+      act = xsdbool( lv_freelist_after > lv_freelist_before )
       exp = abap_true
       msg = 'deleting overflow rows should free their chains' ).
 

@@ -70,6 +70,8 @@ CLASS zcl_sqlite_ast_update IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD dump.
+    DATA lo_returning TYPE REF TO zcl_sqlite_ast_result_column.
+
     rv_text = |UPDATE |.
     IF mv_conflict IS NOT INITIAL.
       rv_text = rv_text && mv_conflict && | |.
@@ -89,7 +91,7 @@ CLASS zcl_sqlite_ast_update IMPLEMENTATION.
 
     IF lines( mt_returning ) > 0.
       rv_text = rv_text && | RETURNING |.
-      LOOP AT mt_returning INTO DATA(lo_returning).
+      LOOP AT mt_returning INTO lo_returning.
         IF sy-tabix > 1.
           rv_text = rv_text && |, |.
         ENDIF.

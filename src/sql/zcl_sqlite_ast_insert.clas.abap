@@ -73,6 +73,9 @@ CLASS zcl_sqlite_ast_insert IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD dump.
+    DATA lo_upsert TYPE REF TO zcl_sqlite_ast_upsert.
+    DATA lo_returning TYPE REF TO zcl_sqlite_ast_result_column.
+
     rv_text = |INSERT |.
     IF mv_conflict IS NOT INITIAL.
       rv_text = rv_text && mv_conflict && | |.
@@ -90,13 +93,13 @@ CLASS zcl_sqlite_ast_insert IMPLEMENTATION.
       rv_text = rv_text && | | && mo_select->dump( ).
     ENDIF.
 
-    LOOP AT mt_upserts INTO DATA(lo_upsert).
+    LOOP AT mt_upserts INTO lo_upsert.
       rv_text = rv_text && | | && lo_upsert->dump( ).
     ENDLOOP.
 
     IF lines( mt_returning ) > 0.
       rv_text = rv_text && | RETURNING |.
-      LOOP AT mt_returning INTO DATA(lo_returning).
+      LOOP AT mt_returning INTO lo_returning.
         IF sy-tabix > 1.
           rv_text = rv_text && |, |.
         ENDIF.

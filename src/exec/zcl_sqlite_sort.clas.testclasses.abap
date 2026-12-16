@@ -43,7 +43,7 @@ CLASS ltcl_sort IMPLEMENTATION.
       exp = abap_true
       msg = 'small buffer forces external sort' ).
     cl_abap_unit_assert=>assert_true(
-      act = boolc( lo_sort->run_count( ) > 1 )
+      act = xsdbool( lo_sort->run_count( ) > 1 )
       msg = 'external sort writes multiple runs' ).
 
     lt_rows = collect( lo_sort ).
@@ -100,7 +100,7 @@ CLASS ltcl_sort IMPLEMENTATION.
     lo_sort->zif_sqlite_operator~open( ).
     lt_files = lo_vfs->zif_sqlite_vfs~list( ).
     cl_abap_unit_assert=>assert_true(
-      act = boolc( lines( lt_files ) > 0 )
+      act = xsdbool( lines( lt_files ) > 0 )
       msg = 'external sort creates temporary files' ).
 
     lo_sort->zif_sqlite_operator~close( ).

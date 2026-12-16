@@ -33,7 +33,7 @@ CLASS ltcl_fixture IMPLEMENTATION.
     lv_raw = raw_file( iv_name ).
 
     cl_abap_unit_assert=>assert_true(
-      act = boolc( xstrlen( lv_export ) > 0 )
+      act = xsdbool( xstrlen( lv_export ) > 0 )
       msg = |{ iv_name } is not empty| ).
     cl_abap_unit_assert=>assert_equals(
       act = xstrlen( lv_export )
@@ -52,9 +52,10 @@ CLASS ltcl_fixture IMPLEMENTATION.
 
 * setup.mjs checks that these blocks reassemble to the committed .db file
     lv_name = iv_name.
-    SELECT data FROM zsqlite_files INTO TABLE @lt_blocks
+    SELECT data FROM zsqlite_files
       WHERE filename = @lv_name
-      ORDER BY blockno.
+      ORDER BY blockno
+      INTO TABLE @lt_blocks.
     LOOP AT lt_blocks INTO lv_data.
       rv_data = rv_data && lv_data.
     ENDLOOP.

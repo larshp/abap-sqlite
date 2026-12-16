@@ -48,6 +48,8 @@ CLASS zcl_sqlite_ast_delete IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD dump.
+    DATA lo_returning TYPE REF TO zcl_sqlite_ast_result_column.
+
     rv_text = |DELETE FROM { mv_table }|.
     IF mv_alias IS NOT INITIAL.
       rv_text = rv_text && | AS | && mv_alias.
@@ -57,7 +59,7 @@ CLASS zcl_sqlite_ast_delete IMPLEMENTATION.
     ENDIF.
     IF lines( mt_returning ) > 0.
       rv_text = rv_text && | RETURNING |.
-      LOOP AT mt_returning INTO DATA(lo_returning).
+      LOOP AT mt_returning INTO lo_returning.
         IF sy-tabix > 1.
           rv_text = rv_text && |, |.
         ENDIF.

@@ -121,12 +121,14 @@ CLASS zcl_sqlite_cursor IMPLEMENTATION.
 
     IF mv_valid = abap_false.
       clear_position( ).
-      RETURN abap_false.
+      rv_found = abap_false.
+      RETURN.
     ENDIF.
 
     mv_cell_index = 1.
     load_current( ).
-    RETURN abap_true.
+    rv_found = abap_true.
+
   ENDMETHOD.
 
   METHOD last.
@@ -135,12 +137,14 @@ CLASS zcl_sqlite_cursor IMPLEMENTATION.
 
     IF mv_valid = abap_false.
       clear_position( ).
-      RETURN abap_false.
+      rv_found = abap_false.
+      RETURN.
     ENDIF.
 
     mv_cell_index = ms_leaf_page-cell_count.
     load_current( ).
-    RETURN abap_true.
+    rv_found = abap_true.
+
   ENDMETHOD.
 
   METHOD next.
@@ -148,13 +152,15 @@ CLASS zcl_sqlite_cursor IMPLEMENTATION.
     DATA lv_index TYPE i.
 
     IF mv_valid = abap_false.
-      RETURN abap_false.
+      rv_found = abap_false.
+      RETURN.
     ENDIF.
 
     IF mv_cell_index < ms_leaf_page-cell_count.
       mv_cell_index = mv_cell_index + 1.
       load_current( ).
-      RETURN abap_true.
+      rv_found = abap_true.
+      RETURN.
     ENDIF.
 
     WHILE lines( mt_frames ) > 0.
@@ -169,14 +175,16 @@ CLASS zcl_sqlite_cursor IMPLEMENTATION.
           iv_index = ls_frame-cell_index ) ).
         mv_cell_index = 1.
         load_current( ).
-        RETURN abap_true.
+        rv_found = abap_true.
+        RETURN.
       ELSE.
         DELETE mt_frames INDEX lv_index.
       ENDIF.
     ENDWHILE.
 
     clear_position( ).
-    RETURN abap_false.
+    rv_found = abap_false.
+
   ENDMETHOD.
 
   METHOD seek.
@@ -338,7 +346,8 @@ CLASS zcl_sqlite_cursor IMPLEMENTATION.
           IF ls_page-cell_count = 0.
             IF lines( mt_frames ) = 0.
               clear_position( ).
-              RETURN abap_false.
+              rv_found = abap_false.
+              RETURN.
             ENDIF.
             fail( 'non-root table leaf is empty' ).
           ENDIF.
@@ -358,7 +367,8 @@ CLASS zcl_sqlite_cursor IMPLEMENTATION.
           IF lv_leaf_index > 0.
             mv_cell_index = lv_leaf_index.
             mv_valid = abap_true.
-            RETURN abap_true.
+            rv_found = abap_true.
+            RETURN.
           ENDIF.
 
           mv_cell_index = ls_page-cell_count.

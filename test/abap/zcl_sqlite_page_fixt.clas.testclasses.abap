@@ -237,6 +237,7 @@ CLASS ltcl_page IMPLEMENTATION.
     DATA ls_page TYPE zcl_sqlite_page=>ty_page.
     DATA lv_header_size TYPE i.
     DATA lv_pointer_offset TYPE i.
+    DATA lo_error TYPE REF TO zcx_sqlite_error.
 
     lo_pager = open_pager( iv_name ).
 
@@ -251,7 +252,7 @@ CLASS ltcl_page IMPLEMENTATION.
           ls_page = zcl_sqlite_page=>parse(
             iv_data   = ls_raw-data
             iv_offset = ls_raw-btree_offset ).
-        CATCH zcx_sqlite_error INTO DATA(lo_error).
+        CATCH zcx_sqlite_error INTO lo_error.
           cl_abap_unit_assert=>fail(
             |{ iv_name } page { ls_expect-number } parse failed: { lo_error->message }| ).
       ENDTRY.

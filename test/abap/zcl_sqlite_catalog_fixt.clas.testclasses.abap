@@ -422,7 +422,7 @@ CLASS ltcl_fixture_breadth IMPLEMENTATION.
       act = ls_header-freelist_pages
       exp = 37
       msg = 'freelist page count' ).
-    lv_has_trunk = boolc( ls_header-freelist_trunk > 0 ).
+    lv_has_trunk = xsdbool( ls_header-freelist_trunk > 0 ).
     cl_abap_unit_assert=>assert_equals(
       act = lv_has_trunk
       exp = abap_true

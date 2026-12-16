@@ -48,8 +48,9 @@ CLASS ltcl_files IMPLEMENTATION.
     INSERT zsqlite_files FROM @ls_file.
     cl_abap_unit_assert=>assert_subrc( exp = 0 ).
 
-    SELECT SINGLE data FROM zsqlite_files INTO @lv_data
-      WHERE filename = @c_file AND blockno = 0.
+    SELECT SINGLE data FROM zsqlite_files
+      WHERE filename = @c_file AND blockno = 0
+      INTO @lv_data.
     cl_abap_unit_assert=>assert_subrc( exp = 0 ).
     cl_abap_unit_assert=>assert_equals( act = lv_data
                                         exp = ls_file-data ).
@@ -60,8 +61,9 @@ CLASS ltcl_files IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = sy-dbcnt
                                         exp = 1 ).
 
-    SELECT SINGLE data FROM zsqlite_files INTO @lv_data
-      WHERE filename = @c_file AND blockno = 0.
+    SELECT SINGLE data FROM zsqlite_files
+      WHERE filename = @c_file AND blockno = 0
+      INTO @lv_data.
     cl_abap_unit_assert=>assert_subrc( exp = 4 ).
   ENDMETHOD.
 
@@ -91,9 +93,10 @@ CLASS ltcl_files IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = sy-dbcnt
                                         exp = lines( lt_write ) ).
 
-    SELECT mandt, filename, blockno, data FROM zsqlite_files INTO TABLE @lt_read
+    SELECT mandt, filename, blockno, data FROM zsqlite_files
       WHERE filename = @c_file
-      ORDER BY blockno.
+      ORDER BY blockno
+      INTO TABLE @lt_read.
     cl_abap_unit_assert=>assert_subrc( exp = 0 ).
     cl_abap_unit_assert=>assert_equals( act = lines( lt_read )
                                         exp = lines( lt_write ) ).
@@ -139,13 +142,15 @@ CLASS ltcl_files IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = sy-dbcnt
                                         exp = c_rows ).
 
-    SELECT COUNT(*) FROM zsqlite_files INTO @lv_count
-      WHERE filename = @c_file.
+    SELECT COUNT(*) FROM zsqlite_files
+      WHERE filename = @c_file
+      INTO @lv_count.
     cl_abap_unit_assert=>assert_equals( act = lv_count
                                         exp = c_rows ).
 
-    SELECT SINGLE data FROM zsqlite_files INTO @lv_data
-      WHERE filename = @c_file AND blockno = 0.
+    SELECT SINGLE data FROM zsqlite_files
+      WHERE filename = @c_file AND blockno = 0
+      INTO @lv_data.
     cl_abap_unit_assert=>assert_subrc( exp = 0 ).
     cl_abap_unit_assert=>assert_equals( act = xstrlen( lv_data )
                                         exp = 1024 ).
@@ -165,8 +170,9 @@ CLASS ltcl_files IMPLEMENTATION.
 
     ROLLBACK WORK.
 
-    SELECT COUNT(*) FROM zsqlite_files INTO @lv_count
-      WHERE filename = @c_file.
+    SELECT COUNT(*) FROM zsqlite_files
+      WHERE filename = @c_file
+      INTO @lv_count.
     cl_abap_unit_assert=>assert_equals( act = lv_count
                                         exp = 0 ).
   ENDMETHOD.
@@ -187,8 +193,9 @@ CLASS ltcl_files IMPLEMENTATION.
 * the row is committed, a later rollback must not remove it
     ROLLBACK WORK.
 
-    SELECT COUNT(*) FROM zsqlite_files INTO @lv_count
-      WHERE filename = @c_file.
+    SELECT COUNT(*) FROM zsqlite_files
+      WHERE filename = @c_file
+      INTO @lv_count.
     cl_abap_unit_assert=>assert_equals( act = lv_count
                                         exp = 1 ).
   ENDMETHOD.
@@ -207,8 +214,8 @@ CLASS ltcl_files IMPLEMENTATION.
     cl_abap_unit_assert=>assert_subrc( exp = 0 ).
 
     SELECT SINGLE FOR UPDATE mandt, filename, blockno, data FROM zsqlite_files
-      INTO @ls_file
-      WHERE filename = @c_file AND blockno = 0.
+      WHERE filename = @c_file AND blockno = 0
+      INTO @ls_file.
     cl_abap_unit_assert=>assert_subrc( exp = 0 ).
     cl_abap_unit_assert=>assert_equals( act = ls_file-blockno
                                         exp = 0 ).

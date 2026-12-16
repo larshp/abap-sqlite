@@ -1110,12 +1110,14 @@ CLASS ltcl_query_harness IMPLEMENTATION.
     DATA lv_row_count   TYPE i.
     DATA lv_column_count TYPE i.
 
-    SELECT * FROM zsqlite_queries INTO TABLE @lt_queries
+    SELECT * FROM zsqlite_queries
       WHERE row_no = 0
-      ORDER BY query_name.
-    SELECT * FROM zsqlite_queries INTO TABLE @lt_cells
+      ORDER BY query_name
+      INTO TABLE @lt_queries.
+    SELECT * FROM zsqlite_queries
       WHERE row_no > 0
-      ORDER BY query_name, row_no, col_no.
+      ORDER BY query_name, row_no, col_no
+      INTO TABLE @lt_cells.
 
     IF lines( lt_queries ) = 0.
       cl_abap_unit_assert=>fail( 'no differential queries loaded' ).

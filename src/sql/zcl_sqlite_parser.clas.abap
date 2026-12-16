@@ -1452,7 +1452,7 @@ CLASS zcl_sqlite_parser IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD is_select_start.
-    rv_result = boolc(
+    rv_result = xsdbool(
       is_keyword( 'SELECT' ) = abap_true
       OR is_keyword( 'VALUES' ) = abap_true
       OR is_keyword( 'WITH' ) = abap_true ).
@@ -1659,7 +1659,7 @@ CLASS zcl_sqlite_parser IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD is_join_start.
-    rv_result = boolc(
+    rv_result = xsdbool(
       is_keyword( 'JOIN' ) = abap_true
       OR is_keyword( 'INNER' ) = abap_true
       OR is_keyword( 'LEFT' ) = abap_true
@@ -2160,7 +2160,7 @@ CLASS zcl_sqlite_parser IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD is_table_constraint_start.
-    rv_result = boolc(
+    rv_result = xsdbool(
       is_keyword( 'CONSTRAINT' ) = abap_true
       OR is_keyword( 'PRIMARY' ) = abap_true
       OR is_keyword( 'UNIQUE' ) = abap_true
@@ -2169,7 +2169,7 @@ CLASS zcl_sqlite_parser IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD is_column_constraint_start.
-    rv_result = boolc(
+    rv_result = xsdbool(
       is_keyword( 'CONSTRAINT' ) = abap_true
       OR is_keyword( 'PRIMARY' ) = abap_true
       OR is_keyword( 'NOT' ) = abap_true
@@ -2186,7 +2186,7 @@ CLASS zcl_sqlite_parser IMPLEMENTATION.
     DATA ls_token TYPE zcl_sqlite_tokenizer=>ty_token.
 
     ls_token = current( ).
-    rv_result = boolc(
+    rv_result = xsdbool(
       ( ls_token-kind = zcl_sqlite_tokenizer=>c_identifier
         OR ls_token-kind = zcl_sqlite_tokenizer=>c_keyword )
       AND to_upper( ls_token-value ) = to_upper( iv_word ) ).
@@ -2196,7 +2196,7 @@ CLASS zcl_sqlite_parser IMPLEMENTATION.
     DATA ls_token TYPE zcl_sqlite_tokenizer=>ty_token.
 
     ls_token = token_at( iv_ahead ).
-    rv_result = boolc(
+    rv_result = xsdbool(
       ( ls_token-kind = zcl_sqlite_tokenizer=>c_identifier
         OR ls_token-kind = zcl_sqlite_tokenizer=>c_keyword )
       AND to_upper( ls_token-value ) = to_upper( iv_word ) ).
@@ -2827,7 +2827,7 @@ CLASS zcl_sqlite_parser IMPLEMENTATION.
     DATA ls_token TYPE zcl_sqlite_tokenizer=>ty_token.
 
     ls_token = current( ).
-    rv_result = boolc( ls_token-kind = zcl_sqlite_tokenizer=>c_keyword
+    rv_result = xsdbool( ls_token-kind = zcl_sqlite_tokenizer=>c_keyword
       AND ls_token-value = to_upper( iv_keyword ) ).
   ENDMETHOD.
 
@@ -2835,7 +2835,7 @@ CLASS zcl_sqlite_parser IMPLEMENTATION.
     DATA ls_token TYPE zcl_sqlite_tokenizer=>ty_token.
 
     ls_token = token_at( iv_ahead ).
-    rv_result = boolc( ls_token-kind = zcl_sqlite_tokenizer=>c_keyword
+    rv_result = xsdbool( ls_token-kind = zcl_sqlite_tokenizer=>c_keyword
       AND ls_token-value = to_upper( iv_keyword ) ).
   ENDMETHOD.
 
@@ -2843,12 +2843,12 @@ CLASS zcl_sqlite_parser IMPLEMENTATION.
     DATA ls_token TYPE zcl_sqlite_tokenizer=>ty_token.
 
     ls_token = current( ).
-    rv_result = boolc( ls_token-kind = zcl_sqlite_tokenizer=>c_operator
+    rv_result = xsdbool( ls_token-kind = zcl_sqlite_tokenizer=>c_operator
       AND ls_token-text = iv_operator ).
   ENDMETHOD.
 
   METHOD is_kind.
-    rv_result = boolc( current( )-kind = iv_kind ).
+    rv_result = xsdbool( current( )-kind = iv_kind ).
   ENDMETHOD.
 
   METHOD expect_keyword.

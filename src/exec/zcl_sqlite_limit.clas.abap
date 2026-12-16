@@ -76,21 +76,25 @@ CLASS zcl_sqlite_limit IMPLEMENTATION.
   METHOD zif_sqlite_operator~next.
     WHILE mv_skipped < mv_offset.
       IF mo_source->next( ) = abap_false.
-        RETURN abap_false.
+        rv_found = abap_false.
+        RETURN.
       ENDIF.
       mv_skipped = mv_skipped + 1.
     ENDWHILE.
 
     IF mv_has_limit = abap_true AND mv_emitted >= mv_limit.
-      RETURN abap_false.
+      rv_found = abap_false.
+      RETURN.
     ENDIF.
 
     IF mo_source->next( ) = abap_false.
-      RETURN abap_false.
+      rv_found = abap_false.
+      RETURN.
     ENDIF.
 
     mv_emitted = mv_emitted + 1.
-    RETURN abap_true.
+    rv_found = abap_true.
+
   ENDMETHOD.
 
   METHOD zif_sqlite_operator~row.
@@ -210,7 +214,7 @@ CLASS zcl_sqlite_limit IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD is_space_char.
-    rv_result = boolc(
+    rv_result = xsdbool(
       iv_char = | |
       OR iv_char = cl_abap_char_utilities=>horizontal_tab
       OR iv_char = cl_abap_char_utilities=>vertical_tab

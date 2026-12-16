@@ -97,7 +97,7 @@ CLASS zcl_sqlite_value IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD is_null.
-    rv_is_null = boolc( mv_type = c_null ).
+    rv_is_null = xsdbool( mv_type = c_null ).
   ENDMETHOD.
 
   METHOD as_integer.

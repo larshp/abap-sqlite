@@ -178,11 +178,13 @@ CLASS zcl_sqlite_table_scan IMPLEMENTATION.
     IF lv_found = abap_false.
       CLEAR mo_row.
       CLEAR mt_current_values.
-      RETURN abap_false.
+      rv_found = abap_false.
+      RETURN.
     ENDIF.
 
     build_row( mt_current_values ).
-    RETURN abap_true.
+    rv_found = abap_true.
+
   ENDMETHOD.
 
   METHOD zif_sqlite_operator~row.
@@ -294,15 +296,18 @@ CLASS zcl_sqlite_table_scan IMPLEMENTATION.
       CASE ms_plan-lower-operator.
         WHEN '='.
           IF lv_rowid <> lv_bound.
-            RETURN abap_false.
+            rv_in_range = abap_false.
+            RETURN.
           ENDIF.
         WHEN '>'.
           IF lv_rowid <= lv_bound.
-            RETURN abap_false.
+            rv_in_range = abap_false.
+            RETURN.
           ENDIF.
         WHEN '>='.
           IF lv_rowid < lv_bound.
-            RETURN abap_false.
+            rv_in_range = abap_false.
+            RETURN.
           ENDIF.
       ENDCASE.
     ENDIF.
@@ -312,15 +317,18 @@ CLASS zcl_sqlite_table_scan IMPLEMENTATION.
       CASE ms_plan-upper-operator.
         WHEN '='.
           IF lv_rowid <> lv_bound.
-            RETURN abap_false.
+            rv_in_range = abap_false.
+            RETURN.
           ENDIF.
         WHEN '<'.
           IF lv_rowid >= lv_bound.
-            RETURN abap_false.
+            rv_in_range = abap_false.
+            RETURN.
           ENDIF.
         WHEN '<='.
           IF lv_rowid > lv_bound.
-            RETURN abap_false.
+            rv_in_range = abap_false.
+            RETURN.
           ENDIF.
       ENDCASE.
     ENDIF.
@@ -352,7 +360,8 @@ CLASS zcl_sqlite_table_scan IMPLEMENTATION.
 
   METHOD next_index_row.
     IF mo_index_cursor->next( ) = abap_false.
-      RETURN abap_false.
+      rv_found = abap_false.
+      RETURN.
     ENDIF.
     rv_found = scan_index_rows( ).
   ENDMETHOD.
@@ -367,14 +376,17 @@ CLASS zcl_sqlite_table_scan IMPLEMENTATION.
       CASE lv_status.
         WHEN zcl_sqlite_planner=>c_match.
           IF fetch_indexed_row( lt_values ) = abap_true.
-            RETURN abap_true.
+            rv_found = abap_true.
+            RETURN.
           ENDIF.
         WHEN zcl_sqlite_planner=>c_stop.
-          RETURN abap_false.
+          rv_found = abap_false.
+          RETURN.
       ENDCASE.
 
       IF mo_index_cursor->next( ) = abap_false.
-        RETURN abap_false.
+        rv_found = abap_false.
+        RETURN.
       ENDIF.
     ENDDO.
   ENDMETHOD.
@@ -390,15 +402,18 @@ CLASS zcl_sqlite_table_scan IMPLEMENTATION.
       LOOP AT ms_plan-prefix_values INTO lo_prefix.
         READ TABLE it_values INTO lo_entry INDEX lv_index.
         IF sy-subrc <> 0.
-          RETURN zcl_sqlite_planner=>c_stop.
+          rv_status = zcl_sqlite_planner=>c_stop.
+          RETURN.
         ENDIF.
         lv_compare = zcl_sqlite_expr_eval=>compare_values(
           io_left  = lo_entry
           io_right = lo_prefix ).
         IF lv_compare < 0.
-          RETURN zcl_sqlite_planner=>c_skip.
+          rv_status = zcl_sqlite_planner=>c_skip.
+          RETURN.
         ELSEIF lv_compare > 0.
-          RETURN zcl_sqlite_planner=>c_stop.
+          rv_status = zcl_sqlite_planner=>c_stop.
+          RETURN.
         ENDIF.
         lv_index = lv_index + 1.
       ENDLOOP.
@@ -408,7 +423,8 @@ CLASS zcl_sqlite_table_scan IMPLEMENTATION.
       lv_index = ms_plan-range_position + 1.
       READ TABLE it_values INTO lo_entry INDEX lv_index.
       IF sy-subrc <> 0.
-        RETURN zcl_sqlite_planner=>c_stop.
+        rv_status = zcl_sqlite_planner=>c_stop.
+        RETURN.
       ENDIF.
 
       IF ms_plan-lower-value IS BOUND.
@@ -418,17 +434,21 @@ CLASS zcl_sqlite_table_scan IMPLEMENTATION.
         CASE ms_plan-lower-operator.
           WHEN '='.
             IF lv_compare < 0.
-              RETURN zcl_sqlite_planner=>c_skip.
+              rv_status = zcl_sqlite_planner=>c_skip.
+              RETURN.
             ELSEIF lv_compare > 0.
-              RETURN zcl_sqlite_planner=>c_stop.
+              rv_status = zcl_sqlite_planner=>c_stop.
+              RETURN.
             ENDIF.
           WHEN '>'.
             IF lv_compare <= 0.
-              RETURN zcl_sqlite_planner=>c_skip.
+              rv_status = zcl_sqlite_planner=>c_skip.
+              RETURN.
             ENDIF.
           WHEN '>='.
             IF lv_compare < 0.
-              RETURN zcl_sqlite_planner=>c_skip.
+              rv_status = zcl_sqlite_planner=>c_skip.
+              RETURN.
             ENDIF.
         ENDCASE.
       ENDIF.
@@ -440,23 +460,28 @@ CLASS zcl_sqlite_table_scan IMPLEMENTATION.
         CASE ms_plan-upper-operator.
           WHEN '='.
             IF lv_compare > 0.
-              RETURN zcl_sqlite_planner=>c_stop.
+              rv_status = zcl_sqlite_planner=>c_stop.
+              RETURN.
             ELSEIF lv_compare < 0.
-              RETURN zcl_sqlite_planner=>c_skip.
+              rv_status = zcl_sqlite_planner=>c_skip.
+              RETURN.
             ENDIF.
           WHEN '<'.
             IF lv_compare >= 0.
-              RETURN zcl_sqlite_planner=>c_stop.
+              rv_status = zcl_sqlite_planner=>c_stop.
+              RETURN.
             ENDIF.
           WHEN '<='.
             IF lv_compare > 0.
-              RETURN zcl_sqlite_planner=>c_stop.
+              rv_status = zcl_sqlite_planner=>c_stop.
+              RETURN.
             ENDIF.
         ENDCASE.
       ENDIF.
     ENDIF.
 
-    RETURN zcl_sqlite_planner=>c_match.
+    rv_status = zcl_sqlite_planner=>c_match.
+
   ENDMETHOD.
 
   METHOD fetch_indexed_row.
@@ -466,21 +491,25 @@ CLASS zcl_sqlite_table_scan IMPLEMENTATION.
 
     lv_index = lines( it_values ).
     IF lv_index <= lines( ms_plan-index_columns ).
-      RETURN abap_false.
+      rv_found = abap_false.
+      RETURN.
     ENDIF.
 
     READ TABLE it_values INTO lo_rowid INDEX lv_index.
     IF sy-subrc <> 0
         OR lo_rowid->value_type( ) <> zcl_sqlite_value=>c_integer.
-      RETURN abap_false.
+      rv_found = abap_false.
+      RETURN.
     ENDIF.
 
     lv_rowid = lo_rowid->as_integer( ).
     IF mo_table_cursor->seek( lv_rowid ) = abap_false.
-      RETURN abap_false.
+      rv_found = abap_false.
+      RETURN.
     ENDIF.
     IF mo_table_cursor->rowid( ) <> lv_rowid.
-      RETURN abap_false.
+      rv_found = abap_false.
+      RETURN.
     ENDIF.
 
     mt_current_values = mo_table_cursor->values( ).

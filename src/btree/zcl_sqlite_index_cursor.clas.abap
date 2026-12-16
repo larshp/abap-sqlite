@@ -134,17 +134,20 @@ CLASS zcl_sqlite_index_cursor IMPLEMENTATION.
     descend_left( mv_root_page ).
     IF mv_valid = abap_false.
       clear_position( ).
-      RETURN abap_false.
+      rv_found = abap_false.
+      RETURN.
     ENDIF.
     load_current( ).
-    RETURN abap_true.
+    rv_found = abap_true.
+
   ENDMETHOD.
 
   METHOD next.
     DATA lv_found TYPE abap_bool.
 
     IF mv_valid = abap_false.
-      RETURN abap_false.
+      rv_found = abap_false.
+      RETURN.
     ENDIF.
 
     CASE mv_page-page_type.
@@ -152,7 +155,8 @@ CLASS zcl_sqlite_index_cursor IMPLEMENTATION.
         IF mv_cell_index < mv_page-cell_count.
           mv_cell_index = mv_cell_index + 1.
           load_current( ).
-          RETURN abap_true.
+          rv_found = abap_true.
+          RETURN.
         ENDIF.
         lv_found = advance_from_leaf( ).
       WHEN zcl_sqlite_page=>c_index_interior.
@@ -164,7 +168,8 @@ CLASS zcl_sqlite_index_cursor IMPLEMENTATION.
     IF lv_found = abap_false.
       clear_position( ).
     ENDIF.
-    RETURN lv_found.
+    rv_found = lv_found.
+
   ENDMETHOD.
 
   METHOD seek.
@@ -178,7 +183,8 @@ CLASS zcl_sqlite_index_cursor IMPLEMENTATION.
     DATA lt_values TYPE zcl_sqlite_record=>ty_values.
 
     IF lines( it_prefix ) = 0.
-      RETURN first( ).
+      rv_found = first( ).
+      RETURN.
     ENDIF.
 
     clear_position( ).
@@ -202,7 +208,8 @@ CLASS zcl_sqlite_index_cursor IMPLEMENTATION.
             iv_page_data   = ls_raw-data
             iv_page        = ls_page ).
           IF mv_valid = abap_false.
-            RETURN abap_false.
+            rv_found = abap_false.
+            RETURN.
           ENDIF.
 
           DO ls_page-cell_count TIMES.
@@ -217,12 +224,14 @@ CLASS zcl_sqlite_index_cursor IMPLEMENTATION.
             IF lv_compare >= 0.
               mv_cell_index = sy-index.
               load_current( ).
-              RETURN abap_true.
+              rv_found = abap_true.
+              RETURN.
             ENDIF.
           ENDDO.
 
           mv_cell_index = ls_page-cell_count.
-          RETURN next( ).
+          rv_found = next( ).
+          RETURN.
         WHEN zcl_sqlite_page=>c_index_interior.
           IF ls_page-cell_count = 0.
             fail( 'index interior page has no cells' ).
@@ -465,7 +474,8 @@ CLASS zcl_sqlite_index_cursor IMPLEMENTATION.
         mv_cell_index = ls_frame-child_index.
         mv_valid = abap_true.
         load_current( ).
-        RETURN abap_true.
+        rv_found = abap_true.
+        RETURN.
       ENDIF.
 
       lv_child = ls_frame-child_index + 1.
@@ -477,16 +487,19 @@ CLASS zcl_sqlite_index_cursor IMPLEMENTATION.
           is_frame = ls_frame
           iv_index = lv_child ) ).
         IF mv_valid = abap_false.
-          RETURN abap_false.
+          rv_found = abap_false.
+          RETURN.
         ENDIF.
         load_current( ).
-        RETURN abap_true.
+        rv_found = abap_true.
+        RETURN.
       ENDIF.
 
       DELETE mt_frames INDEX lv_frame_index.
     ENDWHILE.
 
-    RETURN abap_false.
+    rv_found = abap_false.
+
   ENDMETHOD.
 
   METHOD advance_after_interior.
@@ -515,14 +528,17 @@ CLASS zcl_sqlite_index_cursor IMPLEMENTATION.
         is_frame = ls_frame
         iv_index = lv_child ) ).
       IF mv_valid = abap_false.
-        RETURN abap_false.
+        rv_found = abap_false.
+        RETURN.
       ENDIF.
       load_current( ).
-      RETURN abap_true.
+      rv_found = abap_true.
+      RETURN.
     ENDIF.
 
     DELETE mt_frames INDEX lv_frame_index.
-    RETURN advance_from_leaf( ).
+    rv_found = advance_from_leaf( ).
+
   ENDMETHOD.
 
   METHOD compare_prefix.

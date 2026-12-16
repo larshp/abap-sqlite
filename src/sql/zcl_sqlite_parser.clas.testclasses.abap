@@ -308,6 +308,7 @@ CLASS ltcl_parser IMPLEMENTATION.
     DATA lt_sql TYPE temp1.
     DATA lv_sql TYPE string.
     DATA lv_dump TYPE string.
+    DATA lo_error TYPE REF TO zcx_sqlite_error.
 
     APPEND |CREATE TABLE items (id INTEGER NOT NULL, value TEXT NOT NULL)| TO lt_sql.
     APPEND |CREATE TABLE items (id INTEGER PRIMARY KEY, value TEXT NOT NULL)| TO lt_sql.
@@ -334,11 +335,11 @@ CLASS ltcl_parser IMPLEMENTATION.
     LOOP AT lt_sql INTO lv_sql.
       TRY.
           lv_dump = zcl_sqlite_parser=>dump_statement( lv_sql ).
-        CATCH zcx_sqlite_error INTO DATA(lo_error).
+        CATCH zcx_sqlite_error INTO lo_error.
           cl_abap_unit_assert=>fail( |fixture DDL did not parse: { lv_sql }: { lo_error->get_text( ) }| ).
       ENDTRY.
       cl_abap_unit_assert=>assert_true(
-        act = boolc( lv_dump IS NOT INITIAL )
+        act = xsdbool( lv_dump IS NOT INITIAL )
         msg = |fixture DDL did not parse: { lv_sql }| ).
     ENDLOOP.
   ENDMETHOD.

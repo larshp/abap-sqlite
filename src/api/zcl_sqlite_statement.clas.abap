@@ -111,13 +111,13 @@ CLASS zcl_sqlite_statement IMPLEMENTATION.
       rv_rows = abap_true.
     ELSEIF io_statement IS INSTANCE OF zcl_sqlite_ast_insert.
       lo_insert ?= io_statement.
-      rv_rows = boolc( lines( lo_insert->get_returning( ) ) > 0 ).
+      rv_rows = xsdbool( lines( lo_insert->get_returning( ) ) > 0 ).
     ELSEIF io_statement IS INSTANCE OF zcl_sqlite_ast_update.
       lo_update ?= io_statement.
-      rv_rows = boolc( lines( lo_update->get_returning( ) ) > 0 ).
+      rv_rows = xsdbool( lines( lo_update->get_returning( ) ) > 0 ).
     ELSEIF io_statement IS INSTANCE OF zcl_sqlite_ast_delete.
       lo_delete ?= io_statement.
-      rv_rows = boolc( lines( lo_delete->get_returning( ) ) > 0 ).
+      rv_rows = xsdbool( lines( lo_delete->get_returning( ) ) > 0 ).
     ELSEIF io_statement IS INSTANCE OF zcl_sqlite_ast_with.
       lo_with ?= io_statement.
       rv_rows = statement_returns_rows( lo_with->get_statement( ) ).

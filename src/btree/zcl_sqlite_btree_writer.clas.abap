@@ -449,7 +449,7 @@ CLASS zcl_sqlite_btree_writer IMPLEMENTATION.
             ev_child       = lv_child
             ev_child_index = lv_child_index ).
 
-        lv_child_is_rightmost = boolc(
+        lv_child_is_rightmost = xsdbool(
           lv_child = ls_page-rightmost_pointer ).
 
         ls_child = delete_page(
@@ -542,7 +542,7 @@ CLASS zcl_sqlite_btree_writer IMPLEMENTATION.
     mo_pager->put_page( iv_page = iv_page
                         iv_data = lv_data ).
 
-    rs_result-empty = boolc( lines( lt_remaining ) = 0 ).
+    rs_result-empty = xsdbool( lines( lt_remaining ) = 0 ).
     IF rs_result-empty = abap_false.
       READ TABLE lt_remaining INTO ls_cell INDEX lines( lt_remaining ).
       rs_result-max_rowid = ls_cell-rowid.
@@ -662,7 +662,7 @@ CLASS zcl_sqlite_btree_writer IMPLEMENTATION.
         lv_data = build_leaf_page(
           it_cells  = lt_leaf_cells
           iv_offset = is_raw-btree_offset ).
-        rs_result-empty = boolc( lines( lt_leaf_cells ) = 0 ).
+        rs_result-empty = xsdbool( lines( lt_leaf_cells ) = 0 ).
         IF rs_result-empty = abap_false.
           READ TABLE lt_leaf_cells INTO ls_leaf_cell
             INDEX lines( lt_leaf_cells ).

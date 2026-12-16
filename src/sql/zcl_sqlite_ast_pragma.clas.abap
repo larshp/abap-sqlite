@@ -70,7 +70,7 @@ CLASS zcl_sqlite_ast_pragma IMPLEMENTATION.
 
     CASE lv_name.
       WHEN 'PAGE_SIZE' OR 'USER_VERSION' OR 'APPLICATION_ID' OR 'FOREIGN_KEYS'.
-        rv_rows = boolc( mv_value IS INITIAL ).
+        rv_rows = xsdbool( mv_value IS INITIAL ).
       WHEN OTHERS.
         rv_rows = abap_true.
     ENDCASE.

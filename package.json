@@ -6,6 +6,7 @@
   "license": "MIT",
   "scripts": {
     "lint": "abaplint",
+    "lint:750": "abaplint abaplint-v750.jsonc",
     "unit": "rimraf output && abap_transpile && node output/index.mjs",
     "demo": "rimraf output && abap_transpile && node output/project/zsqlite_demo.prog.mjs",
     "benchmark": "rimraf output && abap_transpile && node test/benchmark.mjs",
@@ -16,7 +17,7 @@
     "fuzz": "node test/tools/fuzz-corruption.mjs",
     "integrity": "node test/tools/integrity-check.mjs",
     "large": "node test/tools/large-file.mjs",
-    "test": "npm run lint && npm run unit && npm run fuzz && npm run integrity && npm run sqllogictest && npm run verify && npm run large && npm run benchmark:ci"
+    "test": "npm run lint && npm run lint:750 && npm run unit && npm run fuzz && npm run integrity && npm run sqllogictest && npm run verify && npm run large && npm run benchmark:ci"
   },
   "dependencies": {
     "@abaplint/cli": "^2.120.136",

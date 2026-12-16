@@ -34,19 +34,22 @@ CLASS zcl_sqlite_filter IMPLEMENTATION.
     DATA lo_value   TYPE REF TO zcl_sqlite_value.
 
     IF mo_where IS NOT BOUND.
-      RETURN mo_source->next( ).
+      rv_found = mo_source->next( ).
+      RETURN.
     ENDIF.
 
     DO.
       IF mo_source->next( ) = abap_false.
-        RETURN abap_false.
+        rv_found = abap_false.
+        RETURN.
       ENDIF.
       lo_context = mo_source->row( ).
       lo_value = zcl_sqlite_expr_eval=>evaluate(
         io_expression = mo_where
         io_context    = lo_context ).
       IF zcl_sqlite_expr_eval=>is_true( lo_value ) = abap_true.
-        RETURN abap_true.
+        rv_found = abap_true.
+        RETURN.
       ENDIF.
     ENDDO.
   ENDMETHOD.

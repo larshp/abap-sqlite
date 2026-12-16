@@ -1176,7 +1176,7 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD is_true.
-    rv_true = boolc( truth_value( io_value ) = c_truth_true ).
+    rv_true = xsdbool( truth_value( io_value ) = c_truth_true ).
   ENDMETHOD.
 
   METHOD evaluate_literal.
@@ -1572,7 +1572,7 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
 
     lo_left_num = numeric_value( lo_left ).
     lo_right_num = numeric_value( lo_right ).
-    lv_real_result = boolc( lo_left_num->value_type( ) = zcl_sqlite_value=>c_real
+    lv_real_result = xsdbool( lo_left_num->value_type( ) = zcl_sqlite_value=>c_real
                          OR lo_right_num->value_type( ) = zcl_sqlite_value=>c_real ).
 
     IF lv_real_result = abap_true.
@@ -2593,8 +2593,8 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    lv_value_is_blob = boolc( io_value->value_type( ) = zcl_sqlite_value=>c_blob ).
-    lv_needle_is_blob = boolc( io_needle->value_type( ) = zcl_sqlite_value=>c_blob ).
+    lv_value_is_blob = xsdbool( io_value->value_type( ) = zcl_sqlite_value=>c_blob ).
+    lv_needle_is_blob = xsdbool( io_needle->value_type( ) = zcl_sqlite_value=>c_blob ).
 
     IF lv_value_is_blob = abap_true AND lv_needle_is_blob = abap_true.
       lv_index = bytes_index_of(
@@ -2975,7 +2975,7 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
       RETURN.
     ENDIF.
     FIND iv_flag IN iv_flags MATCH COUNT lv_count.
-    rv_has = boolc( lv_count > 0 ).
+    rv_has = xsdbool( lv_count > 0 ).
   ENDMETHOD.
 
   METHOD printf_format_integer.
@@ -3048,7 +3048,7 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
         ELSE.
           lv_base = 16.
         ENDIF.
-        lv_upper = boolc( lv_conversion = 'X'
+        lv_upper = xsdbool( lv_conversion = 'X'
           OR lv_conversion = 'p' OR lv_conversion = 'P' ).
         lv_digits = printf_base_text(
           iv_value = lv_integer
@@ -5018,7 +5018,7 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD is_digit_char.
-    rv_digit = boolc( iv_char >= '0' AND iv_char <= '9' ).
+    rv_digit = xsdbool( iv_char >= '0' AND iv_char <= '9' ).
   ENDMETHOD.
 
   METHOD make_ijd.
@@ -5118,7 +5118,7 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD valid_ijd.
-    rv_valid = boolc( iv_ijd >= 0 AND iv_ijd <= c_max_ijd ).
+    rv_valid = xsdbool( iv_ijd >= 0 AND iv_ijd <= c_max_ijd ).
   ENDMETHOD.
 
   METHOD days_after_jan01.
@@ -5756,7 +5756,7 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
     ENDCASE.
 
     IF io_like->is_negated( ) = abap_true.
-      lv_match = boolc( lv_match = abap_false ).
+      lv_match = xsdbool( lv_match = abap_false ).
     ENDIF.
 
     ro_value = zcl_sqlite_value=>integer( bool_to_int( lv_match ) ).
@@ -6101,7 +6101,7 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
       IF lv_char = ']' AND lv_first = abap_false.
         rs_result-valid = abap_true.
         rs_result-next = lv_index + 1.
-        rs_result-matched = boolc( lv_matched <> lv_negated ).
+        rs_result-matched = xsdbool( lv_matched <> lv_negated ).
         RETURN.
       ENDIF.
 
@@ -6340,7 +6340,7 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
       WHEN 'COUNT' OR 'SUM' OR 'TOTAL' OR 'AVG' OR 'GROUP_CONCAT'.
         rv_aggregate = abap_true.
       WHEN 'MIN' OR 'MAX'.
-        rv_aggregate = boolc(
+        rv_aggregate = xsdbool(
           iv_count = 1 AND iv_star = abap_false ).
     ENDCASE.
   ENDMETHOD.
@@ -7420,7 +7420,7 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD is_space_char.
-    rv_result = boolc(
+    rv_result = xsdbool(
       iv_char = | |
       OR iv_char = cl_abap_char_utilities=>horizontal_tab
       OR iv_char = cl_abap_char_utilities=>vertical_tab
@@ -7664,7 +7664,7 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
       RETURN.
     ENDIF.
     IF iv_right = -1.
-      rv_overflow = boolc( iv_left = c_min_integer ).
+      rv_overflow = xsdbool( iv_left = c_min_integer ).
       RETURN.
     ENDIF.
     IF iv_right > 0.

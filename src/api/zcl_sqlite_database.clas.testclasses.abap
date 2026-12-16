@@ -1943,7 +1943,7 @@ CLASS ltcl_database IMPLEMENTATION.
       exp = 'id'
       msg = 'empty result keeps column name' ).
     TRY.
-        lv_found = boolc( lo_select->column_type( 1 ) >= 0 ).
+        lv_found = xsdbool( lo_select->column_type( 1 ) >= 0 ).
         cl_abap_unit_assert=>fail( 'column type needs a current row' ).
       CATCH zcx_sqlite_error.
     ENDTRY.
@@ -2528,19 +2528,19 @@ CLASS ltcl_database IMPLEMENTATION.
     lv_time = '235959'.
     lv_blob = '00AB'.
     lv_fixed = '0A0B0C0D'.
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-id = 1 ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-big = '1234567890123' ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-small = 42 ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-medium = 1234 ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-name = 'hello' ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-code = 'ABAP' ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-num = '00042' ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-amount = lv_amount ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-ratio = lv_ratio ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-created = lv_date ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-at = lv_time ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-payload = lv_blob ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-fixed = lv_fixed ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-id = 1 ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-big = '1234567890123' ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-small = 42 ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-medium = 1234 ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-name = 'hello' ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-code = 'ABAP' ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-num = '00042' ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-amount = lv_amount ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-ratio = lv_ratio ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-created = lv_date ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-at = lv_time ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-payload = lv_blob ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-fixed = lv_fixed ) ).
 
     READ TABLE lt_result INTO ls_row INDEX 2.
     lv_amount = '-12.30'.
@@ -2549,19 +2549,19 @@ CLASS ltcl_database IMPLEMENTATION.
     lv_time = '000001'.
     lv_blob = 'FF'.
     lv_fixed = 'FFFFFFFF'.
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-id = 2 ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-big = '-1234567890123' ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-small = 255 ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-medium = -1234 ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-name = 'world' ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-code = 'SQL' ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-num = '00007' ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-amount = lv_amount ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-ratio = lv_ratio ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-created = lv_date ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-at = lv_time ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-payload = lv_blob ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-fixed = lv_fixed ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-id = 2 ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-big = '-1234567890123' ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-small = 255 ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-medium = -1234 ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-name = 'world' ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-code = 'SQL' ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-num = '00007' ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-amount = lv_amount ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-ratio = lv_ratio ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-created = lv_date ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-at = lv_time ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-payload = lv_blob ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-fixed = lv_fixed ) ).
 
     lo_database->execute( 'INSERT INTO abap_types (id, name) VALUES (3, NULL)' ).
     lo_database->select_into(
@@ -2574,10 +2574,10 @@ CLASS ltcl_database IMPLEMENTATION.
       exp = 1
       msg = 'select_into clears the result table' ).
     READ TABLE lt_result INTO ls_row INDEX 1.
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-id = 3 ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-name IS INITIAL ) ).
-    cl_abap_unit_assert=>assert_true( boolc( ls_row-amount = 0 ) ).
-    cl_abap_unit_assert=>assert_true( boolc( xstrlen( ls_row-payload ) = 0 ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-id = 3 ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-name IS INITIAL ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_row-amount = 0 ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( xstrlen( ls_row-payload ) = 0 ) ).
 
     CLEAR lt_rows.
     lo_database->insert_table(
@@ -4831,7 +4831,7 @@ CLASS ltcl_database IMPLEMENTATION.
     READ TABLE rs_result-rows INTO ls_row INDEX 1.
     READ TABLE ls_row INTO lo_value INDEX 1.
     cl_abap_unit_assert=>assert_equals(
-      act = boolc( lo_value->as_integer( ) >= 2 )
+      act = xsdbool( lo_value->as_integer( ) >= 2 )
       exp = abap_true
       msg = 'page_count' ).
     rs_result = lo_database->query( 'PRAGMA freelist_count' ).
@@ -4960,13 +4960,13 @@ CLASS ltcl_database IMPLEMENTATION.
     lo_database = zcl_sqlite_database=>open( lv_corrupt ).
     rs_result = lo_database->query( 'PRAGMA integrity_check' ).
     cl_abap_unit_assert=>assert_equals(
-      act = boolc( lines( rs_result-rows ) >= 1 )
+      act = xsdbool( lines( rs_result-rows ) >= 1 )
       exp = abap_true
       msg = 'integrity_check reports corruption' ).
     READ TABLE rs_result-rows INTO ls_row INDEX 1.
     READ TABLE ls_row INTO lo_value INDEX 1.
     cl_abap_unit_assert=>assert_equals(
-      act = boolc( lo_value->as_text( ) <> 'ok' )
+      act = xsdbool( lo_value->as_text( ) <> 'ok' )
       exp = abap_true
       msg = 'integrity_check corrupt result' ).
 

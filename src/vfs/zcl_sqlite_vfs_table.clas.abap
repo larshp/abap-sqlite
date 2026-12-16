@@ -188,9 +188,10 @@ CLASS zcl_sqlite_vfs_table IMPLEMENTATION.
     DATA lv_name TYPE zsqlite_files-filename.
 
     lv_name = db_name( iv_name ).
-    SELECT COUNT(*) FROM zsqlite_files INTO @lv_count
-      WHERE filename = @lv_name.
-    rv_exists = boolc( lv_count > 0 ).
+    SELECT COUNT(*) FROM zsqlite_files
+      WHERE filename = @lv_name
+      INTO @lv_count.
+    rv_exists = xsdbool( lv_count > 0 ).
   ENDMETHOD.
 
   METHOD zif_sqlite_vfs~delete.
@@ -443,14 +444,16 @@ CLASS zcl_sqlite_vfs_table IMPLEMENTATION.
     DATA lv_name TYPE zsqlite_files-filename.
 
     lv_name = db_name( iv_name ).
-    SELECT MAX( blockno ) FROM zsqlite_files INTO @lv_blockno
-      WHERE filename = @lv_name.
+    SELECT MAX( blockno ) FROM zsqlite_files
+      WHERE filename = @lv_name
+      INTO @lv_blockno.
     IF sy-subrc <> 0.
       RETURN.
     ENDIF.
 
-    SELECT SINGLE data FROM zsqlite_files INTO @lv_data
-      WHERE filename = @lv_name AND blockno = @lv_blockno.
+    SELECT SINGLE data FROM zsqlite_files
+      WHERE filename = @lv_name AND blockno = @lv_blockno
+      INTO @lv_data.
     rv_size = lv_blockno * c_block_size + xstrlen( lv_data ).
   ENDMETHOD.
 
@@ -470,13 +473,13 @@ CLASS zcl_sqlite_vfs_table IMPLEMENTATION.
         rv_granted = abap_true.
         RETURN.
       ENDIF.
-      lv_take_row_lock = boolc(
+      lv_take_row_lock = xsdbool(
         ls_lock-level < zif_sqlite_file=>c_lock_reserved
         AND iv_level >= zif_sqlite_file=>c_lock_reserved ).
       ls_lock-level = iv_level.
       MODIFY TABLE mt_locks FROM ls_lock.
     ELSE.
-      lv_take_row_lock = boolc(
+      lv_take_row_lock = xsdbool(
         iv_level >= zif_sqlite_file=>c_lock_reserved ).
       ls_lock-name = lv_name.
       ls_lock-level = iv_level.
@@ -498,9 +501,9 @@ CLASS zcl_sqlite_vfs_table IMPLEMENTATION.
 
     SELECT SINGLE FOR UPDATE mandt, filename, blockno, data
       FROM zsqlite_files
-      INTO @ls_file
       WHERE filename = @lv_name
-        AND blockno = 0.
+        AND blockno = 0
+      INTO @ls_file.
   ENDMETHOD.
 
   METHOD unlock_file.
@@ -580,8 +583,9 @@ CLASS zcl_sqlite_vfs_table IMPLEMENTATION.
 * and drop the cache when the header changed.
     IF iv_blockno = 0.
       lv_name = db_name( iv_name ).
-      SELECT SINGLE data FROM zsqlite_files INTO @lv_data
-        WHERE filename = @lv_name AND blockno = 0.
+      SELECT SINGLE data FROM zsqlite_files
+        WHERE filename = @lv_name AND blockno = 0
+        INTO @lv_data.
       IF sy-subrc = 0.
         lv_exists = abap_true.
       ELSE.
@@ -613,8 +617,9 @@ CLASS zcl_sqlite_vfs_table IMPLEMENTATION.
     ENDIF.
 
     lv_name = db_name( iv_name ).
-    SELECT SINGLE data FROM zsqlite_files INTO @lv_data
-      WHERE filename = @lv_name AND blockno = @iv_blockno.
+    SELECT SINGLE data FROM zsqlite_files
+      WHERE filename = @lv_name AND blockno = @iv_blockno
+      INTO @lv_data.
     IF sy-subrc = 0.
       rv_data = lv_data.
       ls_block-exists = abap_true.

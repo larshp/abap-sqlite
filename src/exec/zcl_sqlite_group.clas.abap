@@ -101,12 +101,14 @@ CLASS zcl_sqlite_group IMPLEMENTATION.
       IF build_row(
           io_context = lo_context
           it_rows    = ls_group-rows ) = abap_true.
-        RETURN abap_true.
+        rv_found = abap_true.
+        RETURN.
       ENDIF.
     ENDWHILE.
 
     CLEAR mo_row.
-    RETURN abap_false.
+    rv_found = abap_false.
+
   ENDMETHOD.
 
   METHOD zif_sqlite_operator~row.

@@ -99,7 +99,8 @@ CLASS zcl_sqlite_join IMPLEMENTATION.
       IF mv_left_ready = abap_false.
         IF mo_left->next( ) = abap_false.
           CLEAR mo_row.
-          RETURN abap_false.
+          rv_found = abap_false.
+          RETURN.
         ENDIF.
         mv_left_row = mo_left->row( ).
         mv_left_ready = abap_true.
@@ -118,7 +119,8 @@ CLASS zcl_sqlite_join IMPLEMENTATION.
             io_left   = mv_left_row
             io_right  = lo_right
             it_hidden = mt_using ).
-          RETURN abap_true.
+          rv_found = abap_true.
+          RETURN.
         ENDIF.
       ENDWHILE.
 
@@ -127,7 +129,8 @@ CLASS zcl_sqlite_join IMPLEMENTATION.
           io_left   = mv_left_row
           it_hidden = mt_using ).
         mv_left_ready = abap_false.
-        RETURN abap_true.
+        rv_found = abap_true.
+        RETURN.
       ENDIF.
 
       mv_left_ready = abap_false.

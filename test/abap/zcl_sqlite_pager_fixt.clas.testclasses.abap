@@ -66,7 +66,7 @@ CLASS ltcl_pager IMPLEMENTATION.
 
     cl_abap_unit_assert=>assert_equals( act = lv_page_size
                                         exp = 4096 ).
-    cl_abap_unit_assert=>assert_true( boolc( lo_pager->page_count( ) >= 3 ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lo_pager->page_count( ) >= 3 ) ).
 
     TRY.
         ls_page = lo_pager->get_page( 1 ).
@@ -637,7 +637,7 @@ CLASS ltcl_pager IMPLEMENTATION.
         lo_pager->put_page( iv_page = 3
                             iv_data = lv_page3_modified ).
         lv_new_page = lo_pager->allocate_page( ).
-        cl_abap_unit_assert=>assert_true( boolc( lv_new_page > 0 ) ).
+        cl_abap_unit_assert=>assert_true( xsdbool( lv_new_page > 0 ) ).
         lo_pager->rollback_statement( ).
 
         cl_abap_unit_assert=>assert_equals(

@@ -92,9 +92,10 @@ CLASS zcl_sqlite_benchmark IMPLEMENTATION.
     COMMIT WORK.
 
     GET RUN TIME FIELD lv_start.
-    SELECT mandt, filename, blockno, data FROM zsqlite_files INTO TABLE @lt_read
+    SELECT mandt, filename, blockno, data FROM zsqlite_files
       WHERE filename = @c_filename
-      ORDER BY blockno.
+      ORDER BY blockno
+      INTO TABLE @lt_read.
     GET RUN TIME FIELD lv_end.
     rs_result-read_count = lines( lt_read ).
     rs_result-read_us = lv_end - lv_start.

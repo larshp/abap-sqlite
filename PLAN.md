@@ -655,7 +655,7 @@ The order in this phase is flexible. Each milestone adds its cases to the differ
 
 | Milestone | Scope | Done when |
 |-----------|-------|-----------|
-| M9.1 Target versions | abaplint config for `v750` (optional `Cloud`) | Lint passes for `v750` |
+| ✅ M9.1 Target versions | abaplint config for `v750` (optional `Cloud`) | Lint passes for `v750` |
 | M9.2 On-premise | Install with abapGit on a 7.50+ system | ABAP Unit passes on the system |
 | M9.3 ABAP Cloud | Released APIs only (check `CL_ABAP_CONV_CODEPAGE`, table access), separate abaplint config | ABAP Unit passes on BTP / Steampunk |
 | M9.4 Authorization | Optional `AUTHORITY-CHECK` hook per file name prefix in the VFS | Tested with a fake check |
