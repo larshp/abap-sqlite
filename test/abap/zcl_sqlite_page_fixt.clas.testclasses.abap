@@ -320,7 +320,7 @@ CLASS ltcl_page IMPLEMENTATION.
     lo_file = lo_vfs->open( iv_name ).
 
     TRY.
-        ro_pager = NEW zcl_sqlite_pager( io_file = lo_file ).
+        ro_pager = NEW zcl_sqlite_pager( lo_file ).
       CATCH zcx_sqlite_error INTO DATA(lo_error).
         cl_abap_unit_assert=>fail( |pager construction failed: { lo_error->message }| ).
     ENDTRY.

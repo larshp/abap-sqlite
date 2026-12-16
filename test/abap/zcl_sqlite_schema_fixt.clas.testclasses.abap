@@ -325,7 +325,7 @@ CLASS ltcl_schema IMPLEMENTATION.
 
     lo_vfs = NEW zcl_sqlite_vfs_table( ).
     lo_file = lo_vfs->open( iv_name ).
-    ro_pager = NEW zcl_sqlite_pager( io_file = lo_file ).
+    ro_pager = NEW zcl_sqlite_pager( lo_file ).
   ENDMETHOD.
 
   METHOD schema_from_fixture.

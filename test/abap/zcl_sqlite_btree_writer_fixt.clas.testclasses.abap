@@ -884,7 +884,7 @@ CLASS ltcl_btree_writer IMPLEMENTATION.
 
     lo_vfs = NEW zcl_sqlite_vfs_table( ).
     rs_database-file = lo_vfs->zif_sqlite_vfs~open( iv_name ).
-    rs_database-pager = NEW zcl_sqlite_pager( io_file = rs_database-file ).
+    rs_database-pager = NEW zcl_sqlite_pager( rs_database-file ).
   ENDMETHOD.
 
   METHOD close_database.

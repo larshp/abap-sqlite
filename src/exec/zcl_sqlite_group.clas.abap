@@ -97,7 +97,7 @@ CLASS zcl_sqlite_group IMPLEMENTATION.
     WHILE mv_index <= lines( mt_groups ).
       READ TABLE mt_groups INTO ls_group INDEX mv_index.
       mv_index = mv_index + 1.
-      lo_context = NEW zcl_sqlite_group_context( it_rows = ls_group-rows ).
+      lo_context = NEW zcl_sqlite_group_context( ls_group-rows ).
       IF build_row(
           io_context = lo_context
           it_rows    = ls_group-rows ) = abap_true.

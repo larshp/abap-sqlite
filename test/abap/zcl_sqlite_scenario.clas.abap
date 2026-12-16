@@ -678,7 +678,7 @@ CLASS zcl_sqlite_scenario IMPLEMENTATION.
     lo_database->close( ).
 
     lo_file = lo_vfs->zif_sqlite_vfs~open( c_freelist_database ).
-    lo_pager = NEW zcl_sqlite_pager( io_file = lo_file ).
+    lo_pager = NEW zcl_sqlite_pager( lo_file ).
 
 * pages 2..13 are appended, then four of them are freed
     DO 12 TIMES.
@@ -864,7 +864,7 @@ CLASS zcl_sqlite_scenario IMPLEMENTATION.
                     iv_data = lv_fixture ).
 
     lo_file = lo_vfs->zif_sqlite_vfs~open( c_insert_database ).
-    lo_pager = NEW zcl_sqlite_pager( io_file = lo_file ).
+    lo_pager = NEW zcl_sqlite_pager( lo_file ).
 
 * carve a freeblock out of the gap so the first insert reuses it
     make_freeblock( io_pager = lo_pager
@@ -945,7 +945,7 @@ CLASS zcl_sqlite_scenario IMPLEMENTATION.
                     iv_data = lv_fixture ).
 
     lo_file = lo_vfs->zif_sqlite_vfs~open( c_overflow_database ).
-    lo_pager = NEW zcl_sqlite_pager( io_file = lo_file ).
+    lo_pager = NEW zcl_sqlite_pager( lo_file ).
     lo_writer = NEW zcl_sqlite_btree_writer(
       io_pager     = lo_pager
       iv_root_page = 2 ).
@@ -1144,7 +1144,7 @@ CLASS zcl_sqlite_scenario IMPLEMENTATION.
                     iv_data = lv_fixture ).
 
     lo_file = lo_vfs->zif_sqlite_vfs~open( c_split_database ).
-    lo_pager = NEW zcl_sqlite_pager( io_file = lo_file ).
+    lo_pager = NEW zcl_sqlite_pager( lo_file ).
     lo_writer = NEW zcl_sqlite_btree_writer(
       io_pager     = lo_pager
       iv_root_page = 2 ).

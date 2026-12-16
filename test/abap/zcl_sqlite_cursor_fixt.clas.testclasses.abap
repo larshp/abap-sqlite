@@ -281,7 +281,7 @@ CLASS ltcl_cursor IMPLEMENTATION.
     lo_file = lo_vfs->open( iv_name ).
 
     TRY.
-        lo_pager = NEW zcl_sqlite_pager( io_file = lo_file ).
+        lo_pager = NEW zcl_sqlite_pager( lo_file ).
         ro_cursor = NEW zcl_sqlite_cursor(
           io_pager     = lo_pager
           iv_root_page = iv_root_page ).

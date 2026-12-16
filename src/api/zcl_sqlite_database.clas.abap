@@ -1295,7 +1295,7 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     ENDIF.
 
     lo_file = lo_vfs->open( iv_name ).
-    lo_pager = NEW zcl_sqlite_pager( io_file = lo_file ).
+    lo_pager = NEW zcl_sqlite_pager( lo_file ).
     lo_schema = zcl_sqlite_schema=>read( lo_pager ).
 
     ro_database = NEW zcl_sqlite_database(
@@ -3920,6 +3920,8 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     DATA lv_table_name TYPE string.
     DATA lv_old_column TYPE string.
     DATA lv_new_column TYPE string.
+    DATA lv_old_upper TYPE string.
+    DATA lv_new_upper TYPE string.
     DATA lv_found TYPE abap_bool.
     DATA lv_sql TYPE string.
 
@@ -3933,11 +3935,13 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
     ENDIF.
     lv_old_column = io_statement->get_old_column( ).
     lv_new_column = io_statement->get_new_column( ).
+    lv_old_upper = to_upper( lv_old_column ).
+    lv_new_upper = to_upper( lv_new_column ).
     LOOP AT ls_table-columns INTO ls_column.
       CASE to_upper( ls_column-name ).
-        WHEN to_upper( lv_old_column ).
+        WHEN lv_old_upper.
           lv_found = abap_true.
-        WHEN to_upper( lv_new_column ).
+        WHEN lv_new_upper.
           RAISE EXCEPTION TYPE zcx_sqlite_error
             EXPORTING
               iv_code    = zcx_sqlite_error=>sqlite_error
@@ -5986,7 +5990,7 @@ CLASS zcl_sqlite_database IMPLEMENTATION.
       iv_kind = zcl_sqlite_ast_name=>c_column
       iv_text = rowid_select_name( ls_table ) ).
     lo_result_column = NEW zcl_sqlite_ast_result_column(
-      io_expression = lo_expression ).
+      lo_expression ).
     APPEND lo_result_column TO lt_columns.
 
     lo_table_ref = NEW zcl_sqlite_ast_table_ref(

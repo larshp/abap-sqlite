@@ -1380,7 +1380,7 @@ CLASS zcl_sqlite_parser IMPLEMENTATION.
     expect_kind( iv_kind     = zcl_sqlite_tokenizer=>c_rparen
                  iv_expected = ')' ).
 
-    ro_ref = NEW zcl_sqlite_ast_subquery_ref( io_statement = lo_statement ).
+    ro_ref = NEW zcl_sqlite_ast_subquery_ref( lo_statement ).
   ENDMETHOD.
 
   METHOD parse_with.
@@ -1473,7 +1473,7 @@ CLASS zcl_sqlite_parser IMPLEMENTATION.
       EXIT.
     ENDDO.
 
-    ro_statement = NEW zcl_sqlite_ast_values( it_rows = lt_rows ).
+    ro_statement = NEW zcl_sqlite_ast_values( lt_rows ).
   ENDMETHOD.
 
   METHOD parse_values_row.
@@ -1488,7 +1488,7 @@ CLASS zcl_sqlite_parser IMPLEMENTATION.
     expect_kind( iv_kind     = zcl_sqlite_tokenizer=>c_rparen
                  iv_expected = ')' ).
 
-    ro_row = NEW zcl_sqlite_ast_values_row( it_values = lt_values ).
+    ro_row = NEW zcl_sqlite_ast_values_row( lt_values ).
   ENDMETHOD.
 
   METHOD parse_result_columns.
@@ -2546,7 +2546,7 @@ CLASS zcl_sqlite_parser IMPLEMENTATION.
       lo_statement = parse_select_statement( ).
       expect_kind( iv_kind     = zcl_sqlite_tokenizer=>c_rparen
                    iv_expected = ')' ).
-      ro_node = NEW zcl_sqlite_ast_subquery( io_statement = lo_statement ).
+      ro_node = NEW zcl_sqlite_ast_subquery( lo_statement ).
     ELSE.
       ro_node = parse_expression_internal( 0 ).
       expect_kind( iv_kind     = zcl_sqlite_tokenizer=>c_rparen
@@ -2564,7 +2564,7 @@ CLASS zcl_sqlite_parser IMPLEMENTATION.
     expect_kind( iv_kind     = zcl_sqlite_tokenizer=>c_rparen
                  iv_expected = ')' ).
 
-    ro_node = NEW zcl_sqlite_ast_exists( io_statement = lo_statement ).
+    ro_node = NEW zcl_sqlite_ast_exists( lo_statement ).
   ENDMETHOD.
 
   METHOD parse_name_or_function.

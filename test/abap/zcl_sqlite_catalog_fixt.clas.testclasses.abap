@@ -120,7 +120,7 @@ CLASS ltcl_catalog IMPLEMENTATION.
 
     lo_vfs = NEW zcl_sqlite_vfs_table( ).
     lo_file = lo_vfs->open( iv_name ).
-    ro_pager = NEW zcl_sqlite_pager( io_file = lo_file ).
+    ro_pager = NEW zcl_sqlite_pager( lo_file ).
   ENDMETHOD.
 
   METHOD assert_fixture.
@@ -728,7 +728,7 @@ CLASS ltcl_fixture_breadth IMPLEMENTATION.
 
     lo_vfs = NEW zcl_sqlite_vfs_table( ).
     lo_file = lo_vfs->open( iv_name ).
-    ro_pager = NEW zcl_sqlite_pager( io_file = lo_file ).
+    ro_pager = NEW zcl_sqlite_pager( lo_file ).
   ENDMETHOD.
 
   METHOD assert_table.

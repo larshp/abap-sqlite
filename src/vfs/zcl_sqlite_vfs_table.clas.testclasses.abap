@@ -34,7 +34,7 @@ CLASS ltcl_vfs_table IMPLEMENTATION.
     DATA lv_name TYPE string.
 
     cleanup( ).
-    lo_table = NEW zcl_sqlite_vfs_table( iv_prefix = c_prefix ).
+    lo_table = NEW zcl_sqlite_vfs_table( c_prefix ).
     lo_vfs = lo_table.
 
     lv_data = repeat( val = '00112233445566778899AABBCCDDEEFF'
@@ -137,7 +137,7 @@ CLASS ltcl_vfs_table IMPLEMENTATION.
     lv_name = 'locking.db'.
     cleanup( ).
 
-    lo_table = NEW zcl_sqlite_vfs_table( iv_prefix = c_prefix ).
+    lo_table = NEW zcl_sqlite_vfs_table( c_prefix ).
     lo_file = lo_table->zif_sqlite_vfs~open( lv_name ).
     lo_file->write( iv_offset = 0
                     iv_data   = 'CAFE' ).
@@ -196,7 +196,7 @@ CLASS ltcl_vfs_table IMPLEMENTATION.
 
   METHOD create_vfs.
     cleanup( ).
-    ro_vfs = NEW zcl_sqlite_vfs_table( iv_prefix = c_prefix ).
+    ro_vfs = NEW zcl_sqlite_vfs_table( c_prefix ).
   ENDMETHOD.
 
   METHOD teardown.
@@ -211,7 +211,7 @@ CLASS ltcl_vfs_table IMPLEMENTATION.
 
 * only this test namespace is touched, so fixtures loaded for other
 * tests are not removed
-    lo_vfs = NEW zcl_sqlite_vfs_table( iv_prefix = c_prefix ).
+    lo_vfs = NEW zcl_sqlite_vfs_table( c_prefix ).
     lt_names = lo_vfs->list( ).
     LOOP AT lt_names INTO lv_name.
       lo_vfs->delete( lv_name ).

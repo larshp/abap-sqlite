@@ -120,7 +120,7 @@ CLASS zcl_sqlite_integrity DEFINITION
       RAISING   zcx_sqlite_error.
 
     METHODS check_free_page_number
-      IMPORTING iv_page TYPE i
+      IMPORTING iv_page TYPE int8
       RAISING   zcx_sqlite_error.
 
     METHODS check_indexes.
@@ -833,7 +833,7 @@ CLASS zcl_sqlite_integrity IMPLEMENTATION.
       IF lv_iterations > mv_page_count.
         fail( 'freelist trunk chain contains a cycle' ).
       ENDIF.
-      check_free_page_number( CONV i( lv_trunk ) ).
+      check_free_page_number( lv_trunk ).
       READ TABLE mt_free TRANSPORTING NO FIELDS
         WITH TABLE KEY table_line = CONV i( lv_trunk ).
       IF sy-subrc = 0.
@@ -866,7 +866,7 @@ CLASS zcl_sqlite_integrity IMPLEMENTATION.
           CATCH cx_sy_range_out_of_bounds.
             fail( 'freelist leaf array is truncated' ).
         ENDTRY.
-        check_free_page_number( CONV i( lv_leaf ) ).
+        check_free_page_number( lv_leaf ).
         READ TABLE mt_free TRANSPORTING NO FIELDS
           WITH TABLE KEY table_line = CONV i( lv_leaf ).
         IF sy-subrc = 0.

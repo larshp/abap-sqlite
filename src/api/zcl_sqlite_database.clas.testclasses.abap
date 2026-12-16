@@ -128,7 +128,7 @@ CLASS ltcl_database IMPLEMENTATION.
       msg = 'schema cookie after two tables' ).
 
     lo_file = lo_vfs->zif_sqlite_vfs~open( lv_name ).
-    lo_pager = NEW zcl_sqlite_pager( io_file = lo_file ).
+    lo_pager = NEW zcl_sqlite_pager( lo_file ).
     lt_entries = zcl_sqlite_catalog=>read( lo_pager ).
     cl_abap_unit_assert=>assert_equals(
       act = lines( lt_entries )
@@ -671,7 +671,7 @@ CLASS ltcl_database IMPLEMENTATION.
       msg = 'sqlite_schema content offset' ).
 
     lo_file = lo_vfs->zif_sqlite_vfs~open( lv_name ).
-    lo_pager = NEW zcl_sqlite_pager( io_file = lo_file ).
+    lo_pager = NEW zcl_sqlite_pager( lo_file ).
     lt_entries = zcl_sqlite_catalog=>read( lo_pager ).
     cl_abap_unit_assert=>assert_equals(
       act = lines( lt_entries )
@@ -1314,7 +1314,7 @@ CLASS ltcl_database IMPLEMENTATION.
     lo_database->close( ).
 
     lo_file = lo_vfs->zif_sqlite_vfs~open( lv_name ).
-    lo_pager = NEW zcl_sqlite_pager( io_file = lo_file ).
+    lo_pager = NEW zcl_sqlite_pager( lo_file ).
     lo_schema = zcl_sqlite_schema=>read( lo_pager ).
     ls_index = lo_schema->index( 'idx_name' ).
     cl_abap_unit_assert=>assert_equals(
@@ -1464,7 +1464,7 @@ CLASS ltcl_database IMPLEMENTATION.
 
     lo_database->close( ).
     lo_file = lo_vfs->zif_sqlite_vfs~open( lv_name ).
-    lo_pager = NEW zcl_sqlite_pager( io_file = lo_file ).
+    lo_pager = NEW zcl_sqlite_pager( lo_file ).
     lo_schema = zcl_sqlite_schema=>read( lo_pager ).
 
     ls_index = lo_schema->index( 'idx_name' ).
@@ -1582,7 +1582,7 @@ CLASS ltcl_database IMPLEMENTATION.
     lo_database->close( ).
 
     lo_file = lo_vfs->zif_sqlite_vfs~open( lv_name ).
-    lo_pager = NEW zcl_sqlite_pager( io_file = lo_file ).
+    lo_pager = NEW zcl_sqlite_pager( lo_file ).
     lo_schema = zcl_sqlite_schema=>read( lo_pager ).
     lo_cursor = NEW zcl_sqlite_index_cursor(
       io_pager     = lo_pager
@@ -1616,7 +1616,7 @@ CLASS ltcl_database IMPLEMENTATION.
 * the pre-delete index scan cached pages in lo_vfs, so inspect with a fresh VFS
     lo_check_vfs = NEW zcl_sqlite_vfs_table( ).
     lo_file = lo_check_vfs->open( lv_name ).
-    lo_pager = NEW zcl_sqlite_pager( io_file = lo_file ).
+    lo_pager = NEW zcl_sqlite_pager( lo_file ).
     lo_schema = zcl_sqlite_schema=>read( lo_pager ).
     ls_table = lo_schema->table( 'delete_all_t' ).
     lo_tcursor = NEW zcl_sqlite_cursor(
@@ -1705,7 +1705,7 @@ CLASS ltcl_database IMPLEMENTATION.
 
     lo_vfs = NEW zcl_sqlite_vfs_table( ).
     lo_file = lo_vfs->zif_sqlite_vfs~open( lv_name ).
-    lo_pager = NEW zcl_sqlite_pager( io_file = lo_file ).
+    lo_pager = NEW zcl_sqlite_pager( lo_file ).
     lv_pages = lo_pager->page_count( ).
     cl_abap_unit_assert=>assert_equals(
       act = lo_pager->freelist_count( )
@@ -1750,7 +1750,7 @@ CLASS ltcl_database IMPLEMENTATION.
 
     lo_vfs = NEW zcl_sqlite_vfs_table( ).
     lo_file = lo_vfs->zif_sqlite_vfs~open( lv_name ).
-    lo_pager = NEW zcl_sqlite_pager( io_file = lo_file ).
+    lo_pager = NEW zcl_sqlite_pager( lo_file ).
     lo_schema = zcl_sqlite_schema=>read( lo_pager ).
     ls_index = lo_schema->index( 'idx_body' ).
     IF ls_index-name IS NOT INITIAL.
@@ -1779,7 +1779,7 @@ CLASS ltcl_database IMPLEMENTATION.
 
     lo_vfs = NEW zcl_sqlite_vfs_table( ).
     lo_file = lo_vfs->zif_sqlite_vfs~open( lv_name ).
-    lo_pager = NEW zcl_sqlite_pager( io_file = lo_file ).
+    lo_pager = NEW zcl_sqlite_pager( lo_file ).
     lo_schema = zcl_sqlite_schema=>read( lo_pager ).
     cl_abap_unit_assert=>assert_equals(
       act = lines( lo_schema->tables( ) )
@@ -1814,7 +1814,7 @@ CLASS ltcl_database IMPLEMENTATION.
 
     lo_vfs = NEW zcl_sqlite_vfs_table( ).
     lo_file = lo_vfs->zif_sqlite_vfs~open( lv_name ).
-    lo_pager = NEW zcl_sqlite_pager( io_file = lo_file ).
+    lo_pager = NEW zcl_sqlite_pager( lo_file ).
     lo_schema = zcl_sqlite_schema=>read( lo_pager ).
     ls_table = lo_schema->table( 'reuse' ).
     cl_abap_unit_assert=>assert_equals(
@@ -3525,7 +3525,7 @@ CLASS ltcl_database IMPLEMENTATION.
   METHOD concurrency_table.
     DATA lo_vfs TYPE REF TO zcl_sqlite_vfs_table.
 
-    lo_vfs = NEW zcl_sqlite_vfs_table( iv_prefix = 'test/m8_1/' ).
+    lo_vfs = NEW zcl_sqlite_vfs_table( 'test/m8_1/' ).
     check_concurrency(
       io_writer_vfs = lo_vfs
       io_reader_vfs = lo_vfs
@@ -3536,8 +3536,8 @@ CLASS ltcl_database IMPLEMENTATION.
     DATA lo_writer_vfs TYPE REF TO zcl_sqlite_vfs_table.
     DATA lo_reader_vfs TYPE REF TO zcl_sqlite_vfs_table.
 
-    lo_writer_vfs = NEW zcl_sqlite_vfs_table( iv_prefix = 'test/m8_1_instances/' ).
-    lo_reader_vfs = NEW zcl_sqlite_vfs_table( iv_prefix = 'test/m8_1_instances/' ).
+    lo_writer_vfs = NEW zcl_sqlite_vfs_table( 'test/m8_1_instances/' ).
+    lo_reader_vfs = NEW zcl_sqlite_vfs_table( 'test/m8_1_instances/' ).
     check_concurrency(
       io_writer_vfs = lo_writer_vfs
       io_reader_vfs = lo_reader_vfs
