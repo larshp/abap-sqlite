@@ -5145,31 +5145,31 @@ CLASS zcl_sqlite_expr_eval IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD current_datetime.
-    DATA lv_date TYPE string.
-    DATA lv_time TYPE string.
+    DATA lv_date   TYPE d.
+    DATA lv_time   TYPE t.
+    DATA lv_year   TYPE i.
+    DATA lv_month  TYPE i.
+    DATA lv_day    TYPE i.
+    DATA lv_hour   TYPE i.
+    DATA lv_minute TYPE i.
+    DATA lv_second TYPE f.
 
     lv_date = sy-datum.
-    CONDENSE lv_date.
     lv_time = sy-uzeit.
-    CONDENSE lv_time.
+    lv_year = lv_date(4).
+    lv_month = lv_date+4(2).
+    lv_day = lv_date+6(2).
+    lv_hour = lv_time(2).
+    lv_minute = lv_time+2(2).
+    lv_second = lv_time+4(2).
 
     rs_datetime-ijd = make_ijd(
-      iv_year   = substring( val = lv_date
-                             len = 4 )
-      iv_month  = substring( val = lv_date
-                             off = 4
-                             len = 2 )
-      iv_day    = substring( val = lv_date
-                             off = 6
-                             len = 2 )
-      iv_hour   = substring( val = lv_time
-                             len = 2 )
-      iv_minute = substring( val = lv_time
-                             off = 2
-                             len = 2 )
-      iv_second = substring( val = lv_time
-                             off = 4
-                             len = 2 ) ).
+      iv_year   = lv_year
+      iv_month  = lv_month
+      iv_day    = lv_day
+      iv_hour   = lv_hour
+      iv_minute = lv_minute
+      iv_second = lv_second ).
     rs_datetime-valid_ijd = valid_ijd( rs_datetime-ijd ).
     rs_datetime-is_raw = abap_false.
   ENDMETHOD.
